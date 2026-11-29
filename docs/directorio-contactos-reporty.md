@@ -37,7 +37,7 @@ Itaembé Guazú forma parte de Posadas; en principio corresponden los canales mu
 **Contactos generales de Posadas:**
 
 - Atención al Vecino: 376 414-0677 (el documento de auditoría indica que el municipio lo publicó en octubre de 2026; verificar antes de usar esa afirmación temporal).
-- Defensoría del Pueblo: WhatsApp 376 412-5611; teléfono complementario 376 443-3241; recepcion.defensoria.posadas@gmail.com. Usar como instancia complementaria cuando no haya respuesta o corresponda seguimiento institucional. Confirmar canales.
+- Defensoría del Pueblo: WhatsApp 376 418-8396; teléfono complementario 376 443-3241; recepcion.defensoria.posadas@gmail.com. Usar como instancia complementaria cuando no haya respuesta o corresponda seguimiento institucional. Confirmar canales.
 - Planificación Estratégica: 376 444-9087 (llamada); sec_planificacion@posadas.gov.ar. Competencia para reclamos urbanos no confirmada; no ofrecer indiscriminadamente.
 - Itaembé Guazú: se mencionan Delegación Municipal / Centro de Atención al Vecino de Aguarí Guazú y Las Magnolias; faltan datos de contacto verificados.
 
