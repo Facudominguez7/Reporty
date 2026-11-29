@@ -58,8 +58,8 @@ const sections: LegalSection[] = [
           Google Analytics.
         </li>
         <li>
-          <strong>Registros técnicos y de seguridad:</strong> por ejemplo, los intentos de envío de reportes, que usamos para
-          frenar abusos.
+          <strong>Registros técnicos y de seguridad:</strong> por ejemplo, los intentos de envío de reportes y, si verificás un
+          reporte sin cuenta, una huella temporal de tu red. Los usamos para frenar abusos.
         </li>
       </ul>
     ),
@@ -151,7 +151,8 @@ const sections: LegalSection[] = [
         <p>Usamos dos tipos de cookies:</p>
         <ul>
           <li>
-            <strong>Necesarias:</strong> mantienen tu sesión iniciada. Sin ellas no podés usar tu cuenta.
+            <strong>Necesarias:</strong> mantienen tu sesión iniciada; sin ellas no podés usar tu cuenta. Si verificás un reporte,
+            una recuerda con un código al azar cuáles ya verificaste, también si cerrás sesión.
           </li>
           <li>
             <strong>De medición:</strong> las de Google Analytics, que cuentan visitas de forma agregada.

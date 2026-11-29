@@ -7,7 +7,7 @@
  * muestran el barrio con su atribución.
  */
 
-/** Atribución que exige la licencia ODbL donde se muestre un barrio. */
+/** Atribución que exige la licencia ODbL; el popup del mapa no la muestra por decisión de producto. */
 export const ATRIBUCION_BARRIOS = "Secretaría de Movilidad Urbana, Dirección SIG-IDE, Municipalidad de Posadas (ODbL)"
 
 /** Licencia de la capa de barrios. */

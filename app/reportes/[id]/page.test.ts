@@ -14,6 +14,7 @@ const mocks = vi.hoisted(() => ({
   verificarEsAdmin: vi.fn(),
   obtenerGestionOperativaDetalle: vi.fn(),
   obtenerSeccionReparacion: vi.fn(),
+  leerSigueIgual: vi.fn(),
   crearComentarioWorkflow: vi.fn(),
   getReporteDetalle: vi.fn(),
   getNumeroReclamoDefensoria: vi.fn(),
@@ -27,6 +28,7 @@ vi.mock("@/lib/moderation/estado-publico.server", () => ({
 vi.mock("@/utils/supabase/server", () => ({
   createClient: async () => ({ auth: { getUser: mocks.getUser, getClaims: mocks.getClaims } }),
 }))
+vi.mock("next/headers", () => ({ cookies: async () => ({ get: () => undefined }) }))
 vi.mock("@/utils/supabase/admin", () => ({ createAdminClient: () => ({}) }))
 vi.mock("@/lib/use-cases/reportes", async (importOriginal) => ({
   ...(await importOriginal<typeof import("@/lib/use-cases/reportes")>()),
@@ -52,6 +54,10 @@ vi.mock("@/lib/authz/roles", async (importOriginal) => ({
 }))
 vi.mock("@/lib/use-cases/cuadrillas/detalle-operativo", () => ({
   obtenerGestionOperativaDetalle: mocks.obtenerGestionOperativaDetalle,
+}))
+vi.mock("@/lib/use-cases/reportes/sigue-igual.server", async (importOriginal) => ({
+  ...(await importOriginal<typeof import("@/lib/use-cases/reportes/sigue-igual.server")>()),
+  leerSigueIgual: mocks.leerSigueIgual,
 }))
 vi.mock("@/lib/use-cases/reportes/evidencia-reparacion-detalle.server", () => ({
   obtenerSeccionReparacion: mocks.obtenerSeccionReparacion,
@@ -98,6 +104,7 @@ describe("ReporteDetallePage", () => {
       eventos: [],
     })
     mocks.obtenerSeccionReparacion.mockReset().mockResolvedValue(null)
+    mocks.leerSigueIgual.mockReset().mockResolvedValue({ 5: { vecinos: 4, reparados: 0, opinion: null, disponibleDesde: null, deshacible: true, fotoEnVerificacion: false } })
   })
 
   afterEach(() => {
@@ -360,6 +367,16 @@ describe("ReporteDetallePage", () => {
 
     expect(page.props.reporte).toEqual({ id: 5, estado_id: 1, usuario_id: "autor-5" })
     expect(page.props.evidenciaReparacion).toBeNull()
+  })
+
+  it("pasa «Sigue igual» al detalle y nunca rompe la ficha si no se puede leer", async () => {
+    mocks.getUser.mockResolvedValue({ data: { user: null } })
+    expect((await renderPage()).props.sigueIgual).toEqual({ vecinos: 4, reparados: 0, opinion: null, disponibleDesde: null, deshacible: true, fotoEnVerificacion: false, participacion: "ingresar" })
+
+    mocks.leerSigueIgual.mockRejectedValue(new Error("base no disponible"))
+    const page = await renderPage()
+    expect(page.props.reporte).not.toBeNull()
+    expect(page.props.sigueIgual).toBeNull()
   })
 
   it("solo el autor ve el número de reclamo en un reporte tomado por Defensoría", async () => {

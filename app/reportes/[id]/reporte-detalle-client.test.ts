@@ -3,11 +3,12 @@ import { createElement, forwardRef, Fragment, type ReactNode } from "react"
 import { renderToStaticMarkup } from "react-dom/server"
 import { beforeEach, describe, expect, it, vi } from "vitest"
 
+const parametros = vi.hoisted(() => ({ query: "" }))
 vi.mock("next/navigation", () => ({
   useRouter: () => ({ push: vi.fn(), refresh: vi.fn() }),
   usePathname: () => "/reportes/9",
   // La ficha lee `returnTo` para el botón «Volver» (main): sin parámetros vuelve a /reportes.
-  useSearchParams: () => new URLSearchParams(),
+  useSearchParams: () => new URLSearchParams(parametros.query),
 }))
 vi.mock("next/link", () => ({
   default: ({ href, children, ...props }: { href: string; children: ReactNode }) =>
@@ -43,6 +44,7 @@ vi.mock("vaul", () => {
     },
   }
 })
+vi.mock("./sigue-igual-actions", () => ({ registrarSigueIgualAction: vi.fn(), deshacerSigueIgualAction: vi.fn() }))
 vi.mock("./actions", () => ({
   actualizarReporteAdminAction: vi.fn(),
   cambiarEstadoAdminAction: vi.fn(),
@@ -289,5 +291,44 @@ describe("comparación «Antes / Después» sobre la foto de la tarjeta (S10, S1
     expect(html).toContain('type="range"')
     expect(html).not.toContain("Ver la foto original en grande")
     expect(html).not.toContain("Ver la foto de la reparación en grande")
+  })
+})
+
+describe("confirmación rápida «Sigue igual» (#285)", () => {
+  const sigueIgual = { vecinos: 4, reparados: 0, opinion: null, disponibleDesde: null, deshacible: true, fotoEnVerificacion: false, participacion: "si" as const }
+  const sinEvidencia: SeccionReparacionVista = { ...seccionReparacion, evidencia: null, puedeInformar: true }
+  /** Ficha con los parámetros de URL y las propiedades indicadas. */
+  const ficha = (query: string, extra: Partial<ReporteDetalleInicial>) => {
+    parametros.query = query
+    try {
+      return renderToStaticMarkup(createElement(ReporteDetalleClient, { ...propsBase, ...extra }))
+    } finally {
+      parametros.query = ""
+    }
+  }
+
+  it("reemplaza «¿Ya lo arreglaron?» por la tarjeta cuando no hay evidencia", () => {
+    const html = ficha("", { sigueIgual, evidenciaReparacion: sinEvidencia })
+    expect(html).toContain("4 vecinos dicen que sigue igual")
+    expect(html).not.toContain("Informá la reparación con una foto.")
+  })
+
+  it("con evidencia o sin lectura conserva el resumen de reparación", () => {
+    const conEvidencia = ficha("", { sigueIgual, evidenciaReparacion: seccionReparacion })
+    expect(conEvidencia).toContain("Ver la evidencia")
+    expect(conEvidencia).not.toContain("vecinos dicen")
+    expect(ficha("", { sigueIgual: null, evidenciaReparacion: sinEvidencia })).toContain("Informá la reparación con una foto.")
+  })
+
+  it("los enlaces de acción abren su hoja y los valores desconocidos no abren nada", () => {
+    expect(ficha("accion=verificar", { sigueIgual, evidenciaReparacion: sinEvidencia })).toContain("No estoy cerca")
+    expect(ficha("accion=reparado", { sigueIgual, evidenciaReparacion: sinEvidencia })).toContain("Agregá una foto de la reparación")
+    expect(ficha("accion=borrar", { sigueIgual, evidenciaReparacion: sinEvidencia })).not.toContain("No estoy cerca")
+  })
+
+  it("sin permiso para informar, «reparado» abre la verificación; cerrado no abre nada", () => {
+    const visitante = { ...sigueIgual, participacion: "ingresar" as const }
+    expect(ficha("accion=reparado", { sigueIgual: visitante, evidenciaReparacion: { ...sinEvidencia, puedeInformar: false } })).toContain("No estoy cerca")
+    expect(ficha("accion=verificar", { sigueIgual: null, evidenciaReparacion: null })).not.toContain("No estoy cerca")
   })
 })

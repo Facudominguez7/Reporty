@@ -19,7 +19,7 @@ import { descripcionAcceso, requiereCuentaRegistrada } from "@/lib/auth/rutas-co
 
 /** Aviso cuando el destino exige una cuenta registrada y se eligió el acceso como invitado. */
 const MENSAJE_CUENTA_REQUERIDA =
-  "Para publicar una mascota perdida necesitás una cuenta con correo confirmado. Registrate o iniciá sesión."
+  "Para continuar necesitás una cuenta con correo confirmado. Registrate o iniciá sesión."
 import {
   ETIQUETAS_PESTANA,
   PESTANAS_AUTH,
@@ -255,7 +255,7 @@ export default function AuthPage() {
         <Card>
           <CardHeader className="pb-4">
             <CardTitle className="text-xl">Tu cuenta Reporty</CardTitle>
-            <CardDescription>{descripcionAcceso(solicitaCuenta)}</CardDescription>
+            <CardDescription>{descripcionAcceso(solicitaCuenta, nextPath)}</CardDescription>
           </CardHeader>
           <CardContent className="space-y-5">
             {captchaNoDisponible && (

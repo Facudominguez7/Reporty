@@ -129,6 +129,7 @@ export function ListaReportesClient({
                                  category={report.category}
                                  isReportListing
                                  returnTo={returnTo}
+                                 conVerificacion
                              />
                         ) : (
                             <ReportCard

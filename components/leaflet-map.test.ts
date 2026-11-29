@@ -117,7 +117,7 @@ describe("LeafletMap initial view", () => {
     const manejador = (nombre: string) => mocks.map.on.mock.calls.find(([evento]) => evento === nombre)?.[1] as (evento: unknown) => void
     const cargas: Array<() => void> = []
     const imagen = { complete: false, addEventListener: vi.fn((_: string, fn: () => void) => cargas.push(fn)) }
-    const popup = { update: vi.fn(), getElement: () => ({ querySelectorAll: () => [imagen] }) }
+    const popup = { update: vi.fn(), getElement: () => ({ querySelector: () => null, querySelectorAll: () => [imagen] }) }
 
     manejador("popupopen")({ popup })
     expect(mocks.map.setMaxBounds).toHaveBeenCalledOnce()
@@ -129,12 +129,12 @@ describe("LeafletMap initial view", () => {
     expect(mocks.map.setMaxBounds).toHaveBeenCalledTimes(2)
   })
 
-  it("shows the report neighborhood with its ODbL attribution instead of the coordinates (#299)", () => {
+  it("shows the report neighborhood instead of the coordinates, without the attribution (#299)", () => {
     render([{ ...report, barrio: "Villa <Sarita>" }])
     const popup = contenidoPopup(mocks.marker.bindPopup.mock.calls.at(-1)?.[0])
     expect(popup).toContain("Barrio Villa &lt;Sarita&gt;")
     expect(popup).not.toContain(">Location<")
-    expect(popup).toContain("Secretaría de Movilidad Urbana, Dirección SIG-IDE, Municipalidad de Posadas (ODbL)")
+    expect(popup).not.toContain("ODbL")
   })
 
   it("keeps the coordinates and no attribution when the report has no neighborhood", () => {
