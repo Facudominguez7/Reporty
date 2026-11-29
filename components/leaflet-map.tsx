@@ -261,7 +261,8 @@ const createPopupContent = (
   report: Report,
   statusColor: string,
   priorityColor: string,
-  categoryColor: string
+  categoryColor: string,
+  conVerificacion: boolean
 ): string => {
   const safeTitle = escapeHtml(report.title)
   // Con barrio (#299), el popup lo muestra en lugar de las coordenadas y suma la atribución ODbL.
@@ -361,7 +362,7 @@ const createPopupContent = (
       </div>
       ${report.barrio ? `<p style="margin:8px 0 0;font-size:10px;line-height:1.35;color:var(--muted-foreground);">Límites de barrios: ${escapeHtml(ATRIBUCION_BARRIOS)}</p>` : ""}
     </a>
-    ${aceptaSigueIgual(report.estadoId) ? huecoSigueIgual(report.id, report.estadoId === REPORT_STATE_IDS.PENDIENTE) : ""}
+    ${conVerificacion && aceptaSigueIgual(report.estadoId) ? huecoSigueIgual(report.id, report.estadoId === REPORT_STATE_IDS.PENDIENTE) : ""}
   `
 }
 
@@ -727,7 +728,7 @@ export default function LeafletMap({ reports, mascotas = [], onSeleccionarReport
 
       // El popup se arma recién al abrirlo: armar cientos que nadie abre trababa cada carga.
       marker.bindPopup(
-        () => createPopupContent(report, getStatusColor(report.status), getPriorityColor(report.priority), getCategoryColor()),
+        () => createPopupContent(report, getStatusColor(report.status), getPriorityColor(report.priority), getCategoryColor(), !onSeleccionarReporte),
         OPCIONES_POPUP,
       )
       if (onSeleccionarReporte) {

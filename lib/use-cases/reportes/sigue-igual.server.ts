@@ -6,7 +6,7 @@ import "server-only"
 
 import type { PostgrestError, SupabaseClient } from "@supabase/supabase-js"
 
-import { esRolOperador } from "@/lib/authz/roles"
+import { canParticipateInCommunity, esRolOperador } from "@/lib/authz/roles"
 import type { UsuarioDeLectura } from "@/lib/auth/usuario-de-lectura"
 import type { ConteoSigueIgual, ParticipacionSigueIgual } from "@/lib/reportes/sigue-igual"
 
@@ -97,5 +97,7 @@ export function participacionSigueIgual(
   rolId: number | null,
 ): ParticipacionSigueIgual {
   if (usuario && esRolOperador(rolId)) return "no"
-  return mostrarParticipacionReparacion(usuario, rolId) ? "si" : "ingresar"
+  if (mostrarParticipacionReparacion(usuario, rolId)) return "si"
+  // Una cuenta con sesión que vuelve a /auth rebota acá: lo que falta es confirmar el correo.
+  return canParticipateInCommunity(usuario, rolId) ? "confirmar" : "ingresar"
 }

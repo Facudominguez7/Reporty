@@ -40,8 +40,12 @@ export function crearPopupsSigueIgual() {
     const hueco = contenido?.querySelector<HTMLElement>("[data-sigue-igual]")
     if (!contenido || !hueco) return
 
-    const nodo = document.createElement("div")
-    nodo.append(...Array.from(contenido.childNodes))
+    let nodo = contenido.querySelector<HTMLElement>(":scope > [data-popup-sigue-igual]")
+    if (!nodo) {
+      nodo = document.createElement("div")
+      nodo.dataset.popupSigueIgual = ""
+      nodo.append(...Array.from(contenido.childNodes))
+    }
     // Cada apertura usa un hueco nuevo: el anterior puede estar desmontándose todavía.
     const destino = hueco.cloneNode(false) as HTMLElement
     hueco.replaceWith(destino)

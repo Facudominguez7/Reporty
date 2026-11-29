@@ -239,7 +239,7 @@ function hojaInicial(
 ): HojaFicha | null {
   if (!accion) return null;
   if (evidencia?.evidencia || (accion === "reparado" && evidencia?.puedeInformar)) return "reparacion";
-  return sigueIgual ? "verificar" : null;
+  return sigueIgual && sigueIgual.participacion !== "no" ? "verificar" : null;
 }
 
 /**
@@ -292,6 +292,14 @@ export function ReporteDetalleClient({
     hojaInicial(leerAccionRapida(searchParams.get("accion")), evidenciaReparacion, sigueIgual),
   );
   const [estadoSigueIgual, setEstadoSigueIgual] = useState(sigueIgual);
+  // La página vuelve a leer el reporte con `router.refresh()`: si cambió lo leído (por ejemplo, un
+  // admin lo cerró), vale lo nuevo y no lo que quedó en memoria.
+  const claveSigueIgual = JSON.stringify(sigueIgual);
+  const [claveAnterior, setClaveAnterior] = useState(claveSigueIgual);
+  if (claveAnterior !== claveSigueIgual) {
+    setClaveAnterior(claveSigueIgual);
+    setEstadoSigueIgual(sigueIgual);
+  }
   const controlSigueIgual = useSigueIgual(reporte?.id ?? 0, estadoSigueIgual, setEstadoSigueIgual);
   // El menú flotante lo controla la ficha para poder cerrarlo antes de abrir una hoja.
   const [menuFlotanteAbierto, setMenuFlotanteAbierto] = useState(false);
@@ -742,6 +750,15 @@ export function ReporteDetalleClient({
     setDisparadorHoja(disparador);
     setMenuFlotanteAbierto(false);
     setHojaAbierta(hoja);
+  };
+
+  /** Cierra la hoja y saca `accion` de la URL, para que recargar o volver no la reabra. */
+  const cerrarHoja = () => {
+    setHojaAbierta(null);
+    const url = new URL(window.location.href);
+    if (!url.searchParams.has("accion")) return;
+    url.searchParams.delete("accion");
+    window.history.replaceState(null, "", url);
   };
 
   /**
@@ -1411,7 +1428,7 @@ export function ReporteDetalleClient({
       <HojaReporte
         abierta={hojaAbierta === "reparacion"}
         disparador={disparadorHoja}
-        cambiandoAbierta={(abierta) => setHojaAbierta(abierta ? "reparacion" : null)}
+        cambiandoAbierta={(abierta) => (abierta ? setHojaAbierta("reparacion") : cerrarHoja())}
         titulo="¿Ya lo arreglaron?"
         descripcion={descripcionReparacion}
         etiquetaCerrar="Cerrar la hoja de reparación"
@@ -1428,7 +1445,7 @@ export function ReporteDetalleClient({
       <HojaReporte
         abierta={hojaAbierta === "verificar"}
         disparador={disparadorHoja}
-        cambiandoAbierta={(abierta) => setHojaAbierta(abierta ? "verificar" : null)}
+        cambiandoAbierta={(abierta) => (abierta ? setHojaAbierta("verificar") : cerrarHoja())}
         titulo="¿Cómo está hoy?"
         descripcion="Elegí una opción solo si lo estás viendo."
         etiquetaCerrar="Cerrar la hoja de verificación"
@@ -1438,7 +1455,7 @@ export function ReporteDetalleClient({
           titulo={reporte.titulo}
           control={controlSigueIgual}
           onReparado={evidenciaReparacion?.puedeInformar ? () => abrirHoja("reparacion", null) : null}
-          onCerrar={() => setHojaAbierta(null)}
+          onCerrar={cerrarHoja}
         />
       </HojaReporte>
 

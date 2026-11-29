@@ -5,8 +5,11 @@
 import { REPORT_STATE_IDS } from "@/lib/authz/catalog"
 import { formatearFechaArgentina } from "@/lib/fechas/fecha-base"
 
-/** Qué puede hacer quien mira: verificar, ingresar primero o nada (el operador cierra por su cuenta). */
-export type ParticipacionSigueIgual = "si" | "ingresar" | "no"
+/**
+ * Qué puede hacer quien mira: verificar, ingresar primero, confirmar su correo o nada (el
+ * operador cierra por su cuenta).
+ */
+export type ParticipacionSigueIgual = "si" | "ingresar" | "confirmar" | "no"
 
 /** Conteo de un reporte y desde cuándo puede volver a verificarlo la persona (`null` = ya). */
 export type ConteoSigueIgual = { vecinos: number; disponibleDesde: string | null }

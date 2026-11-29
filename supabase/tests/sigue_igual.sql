@@ -92,6 +92,8 @@ select pg_temp.exigir((select estado_id = 1 from public.reportes where id = -928
 select pg_temp.exigir((select relrowsecurity from pg_class where oid = 'public.verificaciones_sigue_igual'::regclass), 'RLS activa');
 select pg_temp.exigir(not has_table_privilege(r,'public.verificaciones_sigue_igual','select,insert,update,delete'), r || ' no accede a la tabla')
 from unnest(array['anon','authenticated']) r;
+select pg_temp.exigir(not has_sequence_privilege(r,'public.verificaciones_sigue_igual_id_seq','usage,select,update'), r || ' no usa la secuencia')
+from unnest(array['anon','authenticated']) r;
 select pg_temp.exigir(not has_function_privilege(r,f,'execute'), r || ' no ejecuta ' || f)
 from unnest(array['anon','authenticated']) r,
      unnest(array['public.registrar_sigue_igual(bigint,uuid)','public.deshacer_sigue_igual(bigint,uuid)','public.estado_sigue_igual(bigint[],uuid)']) f;

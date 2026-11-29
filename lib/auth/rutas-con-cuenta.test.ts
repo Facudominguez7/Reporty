@@ -16,6 +16,16 @@ describe("requiereCuentaRegistrada", () => {
     expect(requiereCuentaRegistrada("/mascotas/nuevo")).toBe(false)
   })
 
+  it("exige cuenta para verificar un reporte, no para ver su ficha", () => {
+    for (const destino of ["/reportes/7?accion=verificar", "/reportes/7?returnTo=%2Freportes&accion=reparado"]) {
+      expect(requiereCuentaRegistrada(destino)).toBe(true)
+      expect(descripcionAcceso(true, destino)).toContain("verificar un reporte")
+    }
+    for (const destino of ["/reportes/7", "/reportes/7?accion=borrar", "/reportes?accion=verificar", "https://x.com/reportes/7?accion=verificar"]) {
+      expect(requiereCuentaRegistrada(destino)).toBe(false)
+    }
+  })
+
   it("deja intactas las rutas que admiten invitados", () => {
     expect(requiereCuentaRegistrada("/reportes/nuevo")).toBe(false)
     expect(requiereCuentaRegistrada("/")).toBe(false)

@@ -32,7 +32,7 @@ describe("GET /api/reportes/sigue-igual", () => {
     [{ id: "u", is_anonymous: false, correo_confirmado: true }, 2, "si"],
     [{ id: "u", is_anonymous: false, correo_confirmado: true }, 4, "no"],
     [{ id: "u", is_anonymous: true, correo_confirmado: false }, 5, "ingresar"],
-    [{ id: "u", is_anonymous: false, correo_confirmado: false }, 2, "ingresar"],
+    [{ id: "u", is_anonymous: false, correo_confirmado: false }, 2, "confirmar"],
   ])("decide la participación de %o con rol %i", async (usuario, roleId, participacion) => {
     mocks.usuario.mockResolvedValue(usuario)
     mocks.rol.mockResolvedValue({ data: { roleId }, error: null })

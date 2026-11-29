@@ -23,6 +23,7 @@ create index verificaciones_sigue_igual_usuario on public.verificaciones_sigue_i
 alter table public.verificaciones_sigue_igual enable row level security;
 revoke all on public.verificaciones_sigue_igual from public, anon, authenticated, service_role;
 grant select, insert, delete on public.verificaciones_sigue_igual to service_role;
+revoke all on sequence public.verificaciones_sigue_igual_id_seq from public, anon, authenticated;
 
 /** Cuenta las personas distintas que verificaron un reporte, sin límite de tiempo. */
 create function private.vecinos_sigue_igual(p_reporte_id bigint)

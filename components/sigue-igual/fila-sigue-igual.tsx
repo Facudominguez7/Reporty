@@ -1,6 +1,6 @@
 "use client"
 
-import { useEffect, useState } from "react"
+import { useEffect, useRef, useState } from "react"
 import { CircleCheck } from "lucide-react"
 
 import { Button } from "@/components/ui/button"
@@ -19,25 +19,36 @@ type BotonesSigueIgualProps = {
 export function BotonesFilaSigueIgual({ control, hrefReparado }: BotonesSigueIgualProps) {
   const { estado } = control
   const verificado = Boolean(estado?.disponibleDesde)
+  const contenedor = useRef<HTMLDivElement>(null)
+
+  /** Ejecuta la acción y, si el botón usado desapareció, devuelve el foco al que lo reemplaza. */
+  const conFoco = async (accion: () => Promise<void>) => {
+    await accion()
+    requestAnimationFrame(() => {
+      if (document.activeElement === document.body) contenedor.current?.querySelector("button")?.focus()
+    })
+  }
 
   return (
-    <div className="flex min-h-[5.25rem] flex-col justify-between gap-2 border-t border-border/70 pt-2.5">
-      <p role="status" className="!m-0 min-h-4 text-xs leading-4 text-muted-foreground">
+    <div ref={contenedor} className="flex min-h-[5.25rem] flex-col justify-between gap-2 border-t border-border/70 pt-2.5">
+      <p className="!m-0 min-h-4 text-xs leading-4 text-muted-foreground">
         {estado ? textoVecinos(estado.vecinos) : ""}
       </p>
+      {/* Anuncia solo lo que hizo la persona, no la carga de cada tarjeta. */}
+      <span role="status" className="sr-only">{control.recienVerificado && estado ? `Gracias por verificarlo. ${textoVecinos(estado.vecinos)}` : ""}</span>
       {verificado ? (
         <div className="flex min-h-11 items-center justify-between gap-2">
           <span className="inline-flex items-center gap-1.5 text-sm font-medium text-primary">
             <CircleCheck className="size-4 shrink-0" aria-hidden="true" />
             Dijiste que sigue igual
           </span>
-          <Button type="button" variant="ghost" size="sm" className="min-h-11 shrink-0 px-3" disabled={control.guardando} onClick={control.deshacer}>
+          <Button type="button" variant="ghost" size="sm" className="min-h-11 shrink-0 px-3" aria-disabled={control.guardando} onClick={() => void conFoco(control.deshacer)}>
             Deshacer
           </Button>
         </div>
-      ) : estado?.participacion === "no" ? null : (
+      ) : estado?.participacion === "no" || estado?.participacion === "confirmar" ? null : (
         <div className="flex gap-2">
-          <Button type="button" variant="outline" className="min-h-11 min-w-0 flex-1 px-2" disabled={control.guardando} onClick={control.verificar}>
+          <Button type="button" variant="outline" className="min-h-11 min-w-0 flex-1 px-2" aria-disabled={control.guardando} onClick={() => void conFoco(control.verificar)}>
             Sigue igual
           </Button>
           {hrefReparado && (
@@ -69,7 +80,7 @@ export function FilaSigueIgual({
   returnTo?: string
 }) {
   const [estado, setEstado] = useState<EstadoSigueIgual | null>(null)
-  const control = useSigueIgual(reporteId, estado, setEstado)
+  const control = useSigueIgual(reporteId, estado, setEstado, returnTo)
 
   useEffect(() => {
     let vigente = true

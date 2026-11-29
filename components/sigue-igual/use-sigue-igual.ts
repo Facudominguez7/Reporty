@@ -4,6 +4,7 @@ import { useState } from "react"
 import { toast } from "sonner"
 
 import { deshacerSigueIgualAction, registrarSigueIgualAction } from "@/app/reportes/[id]/sigue-igual-actions"
+import { leerEstadoSigueIgual } from "@/lib/reportes/sigue-igual-cliente"
 import { enlaceAccionRapida, enlaceIngresar, type EstadoSigueIgual } from "@/lib/reportes/sigue-igual"
 
 /** Control de «Sigue igual» de un reporte, para la tarjeta, la fila y la hoja. */
@@ -23,11 +24,13 @@ export type ControlSigueIgual = {
  * @param reporteId - Reporte.
  * @param estado - Estado actual, o `null` si todavía no se leyó o no se pudo leer.
  * @param cambiarEstado - Guarda el estado nuevo después de una acción exitosa.
+ * @param returnTo - Listado al que vuelve la ficha si primero hay que ingresar.
  */
 export function useSigueIgual(
   reporteId: number,
   estado: EstadoSigueIgual | null,
   cambiarEstado: (estado: EstadoSigueIgual) => void,
+  returnTo?: string,
 ): ControlSigueIgual {
   const [guardando, setGuardando] = useState(false)
   const [recienVerificado, setRecienVerificado] = useState(false)
@@ -57,8 +60,10 @@ export function useSigueIgual(
     recienVerificado,
     guardando,
     verificar: async () => {
-      if (estado?.participacion === "ingresar") {
-        window.location.assign(enlaceIngresar(enlaceAccionRapida(reporteId, "verificar")))
+      // Si la lectura todavía no llegó o falló, se pide de nuevo para saber si hay que ingresar.
+      const actual = estado ?? (await leerEstadoSigueIgual(reporteId))
+      if (actual?.participacion === "ingresar") {
+        window.location.assign(enlaceIngresar(enlaceAccionRapida(reporteId, "verificar", returnTo)))
         return
       }
       await ejecutar(registrarSigueIgualAction, true)

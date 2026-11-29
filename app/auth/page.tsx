@@ -255,7 +255,7 @@ export default function AuthPage() {
         <Card>
           <CardHeader className="pb-4">
             <CardTitle className="text-xl">Tu cuenta Reporty</CardTitle>
-            <CardDescription>{descripcionAcceso(solicitaCuenta)}</CardDescription>
+            <CardDescription>{descripcionAcceso(solicitaCuenta, nextPath)}</CardDescription>
           </CardHeader>
           <CardContent className="space-y-5">
             {captchaNoDisponible && (

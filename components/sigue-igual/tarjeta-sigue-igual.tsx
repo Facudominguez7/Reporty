@@ -21,6 +21,8 @@ function textosTarjeta(estado: EstadoSigueIgual, recienVerificado: boolean): [st
       "Ingresá con tu cuenta para decir si sigue igual o ya lo arreglaron",
     ]
   }
+  if (estado.participacion === "confirmar") return [textoVecinos(estado.vecinos), "Confirmá tu correo para verificar reportes"]
+  if (estado.participacion === "no") return [textoVecinos(estado.vecinos), "Según quienes pasaron por ahí"]
   if (estado.vecinos > 0) return [textoVecinos(estado.vecinos), "¿Cómo está hoy?"]
   return ["¿Cómo está hoy?", "Todavía nadie lo verificó. ¿Pasaste por ahí?"]
 }
@@ -84,7 +86,7 @@ function AccionesSigueIgual({
   botonReparado: React.RefObject<HTMLButtonElement | null>
 }) {
   const { estado } = control
-  if (!estado || estado.participacion === "no") return null
+  if (!estado || estado.participacion === "no" || estado.participacion === "confirmar") return null
   if (estado.participacion === "ingresar") {
     return (
       <Button asChild className="min-h-11">
@@ -100,7 +102,7 @@ function AccionesSigueIgual({
         type="button"
         variant="outline"
         className="min-h-11 min-w-0 flex-1 px-2"
-        disabled={control.guardando}
+        aria-disabled={control.guardando}
         onClick={verificado ? control.deshacer : control.verificar}
       >
         {verificado ? "Deshacer" : <><RefreshCw className="size-4" aria-hidden="true" />Sigue igual</>}
@@ -141,13 +143,14 @@ export function HojaSigueIgual({
   onReparado: (() => void) | null
   onCerrar: () => void
 }) {
+  const resumen = useRef<HTMLDivElement>(null)
   const { estado } = control
   if (!estado) return null
   const verificado = Boolean(estado.disponibleDesde)
 
   return (
     <div className="flex flex-col gap-3">
-      <div role="status" className="rounded-[var(--radius)] bg-muted p-3">
+      <div role="status" tabIndex={-1} ref={resumen} className="rounded-[var(--radius)] bg-muted p-3">
         <p className="text-sm font-semibold text-foreground">{titulo}</p>
         <p className="text-xs text-muted-foreground">
           {verificado && control.recienVerificado
@@ -157,13 +160,16 @@ export function HojaSigueIgual({
               : textoVecinos(estado.vecinos)}
         </p>
       </div>
+      {estado.participacion === "confirmar" && (
+        <p className="text-sm text-muted-foreground">Confirmá tu correo para verificar reportes.</p>
+      )}
       {estado.participacion === "ingresar" && (
         <Button asChild size="lg" className="min-h-[3.25rem] text-base">
           <Link href={enlaceIngresar(`/reportes/${reporteId}?accion=verificar`)}>Ingresar</Link>
         </Button>
       )}
       {estado.participacion === "si" && !verificado && (
-        <Button type="button" variant="outline" size="lg" className="min-h-[3.25rem] text-base" disabled={control.guardando} onClick={control.verificar}>
+        <Button type="button" variant="outline" size="lg" className="min-h-[3.25rem] text-base" aria-disabled={control.guardando} onClick={() => void control.verificar().then(() => resumen.current?.focus())}>
           Sigue igual
         </Button>
       )}
