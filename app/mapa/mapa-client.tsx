@@ -20,6 +20,7 @@ import type { ContenidoZonaMapa, FiltrosMapa } from "@/database/queries/reportes
 import { useContenidoZonaMapa } from "@/components/map/use-contenido-zona"
 import { AvisoCargaZona } from "@/components/map/aviso-carga-zona"
 import { AvisoUbicacionDenegada } from "@/components/map/aviso-ubicacion-denegada"
+import { AvisoUbicacionFallida } from "@/components/map/aviso-ubicacion-fallida"
 import type { ControlMapa } from "@/components/leaflet-map"
 import { ColumnaControles } from "@/components/map/columna-controles"
 import { PanelCercanos, resumenCercanos } from "@/components/map/panel-cercanos"
@@ -123,6 +124,7 @@ function MapaPorZona({ contenidoInicial, filtros, mascotas, layer, focoReporte, 
     {/* Columna de avisos bajo las pestañas: se apilan sin taparse entre sí. */}
     <div className="pointer-events-none absolute inset-x-0 top-[4.75rem] z-[1000] flex flex-col items-center gap-2 px-4">
       {cerca.avisoDenegado && <AvisoUbicacionDenegada onCerrar={cerca.cerrarAviso} />}
+      {cerca.avisoFallo && <AvisoUbicacionFallida onReintentar={cerca.reintentarUbicacion} onCerrar={cerca.cerrarAviso} />}
       {layer === "reportes" && <AvisoCargaZona estado={estado} onReintentar={reintentar} />}
     </div>
     <MapContainer

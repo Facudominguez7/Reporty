@@ -50,17 +50,37 @@ let sesion: ReturnType<typeof almacen>
 let local: ReturnType<typeof almacen>
 let alUbicar: Mock<(ubicacion: UbicacionPrecisa) => void>
 let alAvisarDenegado: Mock<() => void>
+let alFallar: Mock<() => void>
 
 beforeEach(() => {
   sesion = almacen()
   local = almacen()
   alUbicar = vi.fn<(ubicacion: UbicacionPrecisa) => void>()
   alAvisarDenegado = vi.fn<() => void>()
+  alFallar = vi.fn<() => void>()
 })
 
 /** Corre el flujo de apertura con el navegador dado. */
-const abrir = (nav: Parameters<typeof iniciarUbicacionAlAbrir>[0]["navegador"]) =>
-  iniciarUbicacionAlAbrir({ navegador: nav, almacenSesion: sesion, almacenLocal: local, alUbicar, alAvisarDenegado })
+const abrir = (
+  nav: Parameters<typeof iniciarUbicacionAlAbrir>[0]["navegador"],
+  extra: { reintento?: boolean; senal?: AbortSignal } = {},
+) => iniciarUbicacionAlAbrir({ navegador: nav, almacenSesion: sesion, almacenLocal: local, alUbicar, alAvisarDenegado, alFallar, ...extra })
+
+/** Navegador con una geolocalización que no responde sola: la prueba emite lecturas y errores. */
+function navegadorManual(permiso: PermissionState) {
+  const llamadas: { exito: PositionCallback; fallo: PositionErrorCallback }[] = []
+  const geo = {
+    watchPosition: vi.fn((exito: PositionCallback, fallo: PositionErrorCallback, _opciones?: PositionOptions) => llamadas.push({ exito, fallo })),
+    clearWatch: vi.fn(),
+    getCurrentPosition: vi.fn(),
+  }
+  const estado = Object.assign(new EventTarget(), { state: permiso })
+  const nav = { geolocation: geo as unknown as Geolocation, permissions: { query: vi.fn().mockResolvedValue(estado) } as unknown as Permissions }
+  const leer = (indice: number, { lat, lon, precision } = EN_POSADAS) =>
+    llamadas[indice].exito({ coords: { latitude: lat, longitude: lon, accuracy: precision } } as GeolocationPosition)
+  const fallar = (indice: number, code: number) => llamadas[indice].fallo({ code } as GeolocationPositionError)
+  return { nav, geo, estado, leer, fallar }
+}
 
 describe("ubicación al abrir el mapa", () => {
   it("con permiso dado, lee una sola vez sin preguntar y entrega la ubicación", async () => {
@@ -204,6 +224,136 @@ describe("ubicación al abrir el mapa", () => {
 
     expect(alUbicar).not.toHaveBeenCalled()
     expect(alAvisarDenegado).not.toHaveBeenCalled()
+  })
+})
+
+describe("lectura que tarda más de 6 s", () => {
+  beforeEach(() => {
+    vi.useFakeTimers()
+    return () => void vi.useRealTimers()
+  })
+
+  it("con permiso dado, sigue escuchando y entrega la ubicación cuando llega", async () => {
+    const { nav, geo, leer } = navegadorManual("granted")
+
+    const flujo = abrir(nav)
+    await vi.advanceTimersByTimeAsync(20_000)
+    expect(geo.watchPosition).toHaveBeenCalledTimes(2)
+    expect(geo.watchPosition.mock.calls[1][2]).not.toHaveProperty("timeout")
+    leer(1)
+    await flujo
+
+    expect(alUbicar).toHaveBeenCalledExactlyOnceWith(EN_POSADAS)
+    expect(geo.clearWatch).toHaveBeenCalledWith(2)
+    expect(alFallar).not.toHaveBeenCalled()
+  })
+
+  it("también sigue escuchando si el tiempo lo vence el navegador (código 3)", async () => {
+    const { nav, leer, fallar } = navegadorManual("granted")
+
+    const flujo = abrir(nav)
+    await vi.advanceTimersByTimeAsync(0)
+    fallar(0, 3)
+    await vi.advanceTimersByTimeAsync(0)
+    leer(1)
+    await flujo
+
+    expect(alUbicar).toHaveBeenCalledExactlyOnceWith(EN_POSADAS)
+    expect(alFallar).not.toHaveBeenCalled()
+  })
+
+  it("si acepta tarde el permiso y la lectura también tarda, sigue escuchando", async () => {
+    const { nav, estado, leer } = navegadorManual("prompt")
+
+    const flujo = abrir(nav)
+    await vi.advanceTimersByTimeAsync(9_000)
+    estado.state = "granted"
+    estado.dispatchEvent(new Event("change"))
+    await vi.advanceTimersByTimeAsync(7_000)
+    leer(2)
+    await flujo
+
+    expect(alUbicar).toHaveBeenCalledExactlyOnceWith(EN_POSADAS)
+  })
+
+  it("la lectura tardía fuera de Posadas no se entrega y apaga el GPS", async () => {
+    const { nav, geo, leer } = navegadorManual("granted")
+
+    const flujo = abrir(nav)
+    await vi.advanceTimersByTimeAsync(6_000)
+    leer(1, { lat: -34.6, lon: -58.38, precision: 10 })
+    await flujo
+
+    expect(alUbicar).not.toHaveBeenCalled()
+    expect(geo.clearWatch).toHaveBeenCalledWith(2)
+  })
+
+  it("si la escucha da error, avisa para reintentar y apaga el GPS", async () => {
+    const { nav, geo, fallar } = navegadorManual("granted")
+
+    const flujo = abrir(nav)
+    await vi.advanceTimersByTimeAsync(6_000)
+    fallar(1, 2)
+    await flujo
+
+    expect(alFallar).toHaveBeenCalledTimes(1)
+    expect(geo.clearWatch).toHaveBeenCalledWith(2)
+  })
+
+  it("al salir del mapa deja de escuchar y no entrega ni avisa nada", async () => {
+    const { nav, geo, leer } = navegadorManual("granted")
+    const control = new AbortController()
+
+    const flujo = abrir(nav, { senal: control.signal })
+    await vi.advanceTimersByTimeAsync(6_000)
+    control.abort()
+    await flujo
+    leer(1)
+
+    expect(geo.clearWatch).toHaveBeenCalledWith(2)
+    expect(alUbicar).not.toHaveBeenCalled()
+    expect(alFallar).not.toHaveBeenCalled()
+  })
+
+  it("si se sale del mapa antes de los 6 s, no empieza a escuchar", async () => {
+    const { nav, geo } = navegadorManual("granted")
+    const control = new AbortController()
+
+    const flujo = abrir(nav, { senal: control.signal })
+    await vi.advanceTimersByTimeAsync(1_000)
+    control.abort()
+    await vi.advanceTimersByTimeAsync(6_000)
+    await flujo
+
+    expect(geo.watchPosition).toHaveBeenCalledTimes(1)
+    expect(alFallar).not.toHaveBeenCalled()
+  })
+})
+
+describe("pedido con error", () => {
+  it("avisa para reintentar con cualquier permiso: dado, sin responder o desconocido", async () => {
+    await abrir(navegador("granted", geolocalizacion({ codigo: 1 })))
+    await abrir(navegador("granted", geolocalizacion({ codigo: 2 })))
+    await abrir(navegador("sin-api", geolocalizacion({ codigo: 2 })))
+    await abrir(navegador("prompt", geolocalizacion({ codigo: 1 })))
+
+    expect(alFallar).toHaveBeenCalledTimes(4)
+  })
+
+  it("al reintentar pide otra vez aunque la sesión esté marcada", async () => {
+    sesion.setItem(CLAVE_UBICACION_SIN_RESPUESTA, "1")
+
+    await abrir(navegador("prompt", geolocalizacion(EN_POSADAS)), { reintento: true })
+
+    expect(alUbicar).toHaveBeenCalledWith(EN_POSADAS)
+  })
+
+  it("al reintentar con el permiso negado explica cómo activarlo aunque ya se haya avisado", async () => {
+    local.setItem(CLAVE_AVISO_UBICACION_DENEGADA, "1")
+
+    await abrir(navegador("denied", geolocalizacion(EN_POSADAS)), { reintento: true })
+
+    expect(alAvisarDenegado).toHaveBeenCalledTimes(1)
   })
 })
 
