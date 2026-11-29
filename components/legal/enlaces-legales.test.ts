@@ -36,10 +36,11 @@ describe("EnlacesLegales", () => {
 })
 
 describe("enlace a los términos en el mapa", () => {
-  it("se muestra en /mapa por encima de la navegación inferior, sin tocar la atribución de Leaflet", () => {
+  it("se muestra en /mapa por encima de la navegación inferior, sin créditos de OpenStreetMap", () => {
     const mapa = readFileSync(new URL("../../app/mapa/mapa-client.tsx", import.meta.url), "utf8")
     const leaflet = readFileSync(new URL("../leaflet-map.tsx", import.meta.url), "utf8")
-    expect(mapa).toMatch(/<Link\s+href="\/terminos"\s+className="[^"]*bottom-\[calc\(var\(--bottom-nav-space\)[^"]*"[^>]*>\s*Términos y condiciones\s*<\/Link>/)
+    expect(mapa).toMatch(/<p[^>]*bottom-\[calc\(var\(--bottom-nav-space\)[\s\S]*<Link href="\/terminos"[^>]*>Términos y condiciones<\/Link>/)
+    expect(mapa).not.toContain("OpenStreetMap")
     expect(leaflet).not.toContain("addAttribution")
   })
 })

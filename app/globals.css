@@ -722,10 +722,10 @@ body:not(:has(.admin-workspace)),
   border-bottom: none !important;
 }
 
-/* Vidrio convencional del mapa (avisos, instrucciones y Contactos). Los controles con
+/* Vidrio convencional del mapa (avisos). Los controles con
    `.vidrio-liquido` quedan afuera: los resuelve el bloque Liquid Glass de abajo. */
 @layer components {
-  .mapa-vidrio :is(.map-legend-card, .mapa-vidrio-superficie, .mapa-vidrio-acciones button.backdrop-blur-xl):not(.vidrio-liquido) {
+  .mapa-vidrio :is(.map-legend-card, .mapa-vidrio-superficie):not(.vidrio-liquido) {
     background: var(--card) !important;
     border-color: var(--border) !important;
     box-shadow: var(--elevation-soft) !important;
@@ -735,7 +735,7 @@ body:not(:has(.admin-workspace)),
 
   @supports (backdrop-filter: blur(1px)) or (-webkit-backdrop-filter: blur(1px)) {
     @media not (prefers-reduced-transparency: reduce) {
-      .mapa-vidrio :is(.map-legend-card, .mapa-vidrio-superficie, .mapa-vidrio-acciones button.backdrop-blur-xl):not(.vidrio-liquido) {
+      .mapa-vidrio :is(.map-legend-card, .mapa-vidrio-superficie):not(.vidrio-liquido) {
         background: linear-gradient(155deg, color-mix(in oklab, var(--card) 78%, transparent), color-mix(in oklab, var(--card) 60%, transparent)) !important;
         border-color: color-mix(in oklab, var(--card) 83%, var(--border)) !important;
         box-shadow: inset 0 1px 1px color-mix(in oklab, var(--card) 90%, transparent), var(--elevation-soft) !important;
@@ -748,8 +748,8 @@ body:not(:has(.admin-workspace)),
 
 /*
  * Liquid Glass: superficie flotante inspirada en iOS 26. Es la única fuente del efecto;
- * se aplica con la clase `.vidrio-liquido` y, como Leaflet crea el control de zoom por
- * su cuenta, también a `.mapa-vidrio .leaflet-control-zoom`.
+ * se aplica con la clase `.vidrio-liquido`. Los paneles con texto suman `.vidrio-lectura`,
+ * más denso para que se lean sobre cualquier parte del mapa.
  *
  * - Solo pinta (fondo, color de borde, sombras y backdrop-filter): nunca cambia tamaño,
  *   posición ni ancho de borde, así que se puede sumar a cualquier control existente.
@@ -760,23 +760,27 @@ body:not(:has(.admin-workspace)),
  *   Button, igual que el vidrio convencional de arriba.
  */
 @layer components {
-  :where(.vidrio-liquido, .mapa-vidrio .leaflet-control-zoom) {
+  :where(.vidrio-liquido) {
     --vidrio-luz: color-mix(in oklab, var(--card) 30%, white);
-    --vidrio-tinte: color-mix(in oklab, var(--card) 70%, transparent);
+    --vidrio-tinte: color-mix(in oklab, var(--card) 56%, transparent);
+    --vidrio-desenfoque: 10px;
     --vidrio-sombra: color-mix(in oklab, var(--foreground) 18%, transparent);
   }
 
+  .vidrio-lectura {
+    --vidrio-tinte: color-mix(in oklab, var(--card) 80%, transparent);
+    --vidrio-desenfoque: 18px;
+  }
+
   /* Base opaca: navegadores sin backdrop-filter y quien pide menos transparencia. */
-  .vidrio-liquido,
-  .mapa-vidrio .leaflet-control-zoom {
+  .vidrio-liquido {
     background: var(--card) !important;
     border-color: var(--border) !important;
     box-shadow: var(--elevation-soft) !important;
   }
 
   @supports (backdrop-filter: blur(1px)) or (-webkit-backdrop-filter: blur(1px)) {
-    .vidrio-liquido,
-    .mapa-vidrio .leaflet-control-zoom {
+    .vidrio-liquido {
       background:
         /* Reflejo especular arriba a la izquierda. */
         radial-gradient(120% 90% at 18% -12%, color-mix(in oklab, var(--vidrio-luz) 58%, transparent), transparent 55%),
@@ -793,8 +797,8 @@ body:not(:has(.admin-workspace)),
         inset 0 -10px 18px -14px var(--vidrio-sombra),
         0 10px 28px -10px var(--vidrio-sombra),
         0 2px 6px -2px color-mix(in oklab, var(--foreground) 10%, transparent) !important;
-      -webkit-backdrop-filter: blur(14px) saturate(150%) brightness(1.04) !important;
-      backdrop-filter: blur(14px) saturate(150%) brightness(1.04) !important;
+      -webkit-backdrop-filter: blur(var(--vidrio-desenfoque)) saturate(175%) brightness(1.06) !important;
+      backdrop-filter: blur(var(--vidrio-desenfoque)) saturate(175%) brightness(1.06) !important;
     }
 
     :is(a, button).vidrio-liquido:hover {
@@ -803,8 +807,7 @@ body:not(:has(.admin-workspace)),
 
     /* Safari no soporta prefers-reduced-transparency: la consulta queda falsa y el vidrio sigue. */
     @media (prefers-reduced-transparency: reduce), (prefers-contrast: more) {
-      .vidrio-liquido,
-      .mapa-vidrio .leaflet-control-zoom {
+      .vidrio-liquido {
         background: var(--card) !important;
         border-color: var(--border) !important;
         box-shadow: var(--elevation-soft) !important;
@@ -819,6 +822,49 @@ body:not(:has(.admin-workspace)),
       border-color: CanvasText !important;
     }
   }
+}
+
+/* Tarjeta de lo elegido y panel «cerca tuyo»: en teléfono, sobre la leyenda y a la izquierda de la
+   columna de controles. En escritorio la tarjeta acompaña al marcador (ver `LeafletMap`). */
+.tarjeta-mapa,
+.panel-cercanos {
+  left: 0.75rem;
+  right: 4.625rem;
+  bottom: calc(var(--bottom-nav-space) + 5.75rem);
+}
+
+.tarjeta-mapa {
+  /* Deja lugar para el marcador entre las pestañas y la tarjeta; si no entra, la tarjeta se desplaza. */
+  max-height: max(10rem, calc(100% - var(--bottom-nav-space) - 15rem - env(safe-area-inset-top)));
+}
+
+@media (min-width: 48rem) {
+  .tarjeta-mapa {
+    --tarjeta-ancho: 23.375rem;
+    bottom: auto;
+    right: auto;
+    width: var(--tarjeta-ancho);
+    left: clamp(1.25rem, calc(var(--elegido-x, 50%) - var(--tarjeta-ancho) - 2.375rem), calc(100% - var(--tarjeta-ancho) - 6rem));
+    top: clamp(5.5rem, calc(var(--elegido-y, 50%) - 12.75rem), calc(100% - var(--bottom-nav-space) - 32rem));
+    max-height: max(10rem, calc(100% - var(--bottom-nav-space) - 7rem));
+  }
+
+  .panel-cercanos {
+    left: auto;
+    right: 5.5rem;
+    width: 21.25rem;
+    bottom: calc(var(--bottom-nav-space) + 1.75rem);
+  }
+}
+
+.marcador-elegido {
+  z-index: 1001 !important;
+}
+
+.marcador-elegido > :first-child {
+  border-radius: 50%;
+  box-shadow: 0 0 0 4px var(--foreground), var(--elevation-soft);
+  transform: scale(1.25);
 }
 
 .leaflet-top .leaflet-control {

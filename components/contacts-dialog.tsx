@@ -51,8 +51,15 @@ export function ContactRow({ contact }: { contact: ReportContact }) {
   )
 }
 
-export function ContactsDialog() {
-  const [open, setOpen] = useState(false)
+/**
+ * Botón «Contactos» y su diálogo con los canales de atención.
+ *
+ * @param abierto - Con este valor el diálogo lo maneja quien lo usa y no dibuja su botón.
+ * @param onCambiarAbierto - Avisa el cambio de `abierto`.
+ */
+export function ContactsDialog({ abierto, onCambiarAbierto }: { abierto?: boolean; onCambiarAbierto?: (abierto: boolean) => void } = {}) {
+  const [abiertoPropio, setAbiertoPropio] = useState(false)
+  const open = abierto ?? abiertoPropio
   const [municipality, setMunicipality] = useState("Posadas")
   const [category, setCategory] = useState<keyof typeof GROUP_LABELS>("Alumbrado")
   const [result, setResult] = useState<{ key: string; contacts?: ReportContact[]; failed?: boolean } | null>(null)
@@ -70,14 +77,14 @@ export function ContactsDialog() {
 
   const current = result?.key === key ? result : null
   return (
-    <Dialog open={open} onOpenChange={(nextOpen) => { setResult(null); setOpen(nextOpen) }}>
-      <DialogTrigger asChild>
+    <Dialog open={open} onOpenChange={(nextOpen) => { setResult(null); setAbiertoPropio(nextOpen); onCambiarAbierto?.(nextOpen) }}>
+      {abierto === undefined && <DialogTrigger asChild>
         <Button variant="liquid-glass" size="sm" className="size-9 p-0 gap-1.5 sm:size-auto sm:px-3.5">
           <Phone className="size-4" aria-hidden="true" />
           <span className="hidden sm:inline">Contactos</span>
           <span className="sr-only sm:hidden">Contactos</span>
         </Button>
-      </DialogTrigger>
+      </DialogTrigger>}
       <DialogContent className="max-w-3xl min-w-0 gap-2 overflow-x-hidden p-2.5 sm:gap-3 sm:p-5">
         <DialogHeader className="pr-2">
           <DialogTitle className="text-base sm:text-2xl">Contactos</DialogTitle>

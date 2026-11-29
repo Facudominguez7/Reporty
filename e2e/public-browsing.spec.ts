@@ -63,16 +63,16 @@ test.describe("public browsing, without an account", () => {
     await expect(page.getByText("Pozo profundo frente a la plaza.")).toBeVisible()
   })
 
-  test("the map popup keeps its report author", async ({ page, testData }) => {
+  test("the map card keeps its report author", async ({ page, testData }) => {
     const owner = await testData.createUser()
     const report = await testData.createReport(owner)
     await page.addInitScript(() => localStorage.setItem("reporty_onboarding_completed", "true"))
 
     await page.goto(`/mapa?search=${encodeURIComponent(report.titulo)}`)
     await page.locator(".leaflet-marker-icon:not(.custom-cluster-icon)").first().click()
-    const popup = page.locator(".leaflet-popup")
-    await expect(popup.getByText(owner.username, { exact: true })).toBeVisible()
-    await expect(popup.locator(`a[href="/reportes/${report.id}"]`)).toBeVisible()
+    const card = page.locator("[data-tarjeta-mapa]")
+    await expect(card.getByText(owner.username, { exact: true })).toBeVisible()
+    await expect(card.locator(`a[href="/reportes/${report.id}"]`)).toBeVisible()
   })
 
   test("loading more reports preserves authors in the public API", async ({ page, testData }) => {

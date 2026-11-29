@@ -13,46 +13,27 @@
 
 "use client"
 
-import LeafletMap, { type UbicacionPersonaMapa } from "@/components/leaflet-map"
+import type { RefObject } from "react"
+import LeafletMap, { type ControlMapa, type UbicacionPersonaMapa } from "@/components/leaflet-map"
 import { MousePointer2, Shield } from "lucide-react"
 
 import { getPriorityColor } from "@/components/report-card"
-import type { EstadoOperativo } from "@/lib/authz/catalog"
+import { TarjetaMapa, type ElegidoMapa, type ReporteMapa } from "@/components/map/tarjeta-mapa"
 import type { MascotaMapa } from "@/database/queries/mascotas/mapa"
 import type { FocoReporte } from "@/lib/map/foco-reporte"
 import type { ZonaMapa } from "@/lib/map/zona"
 import type { GrupoMapa } from "@/database/queries/reportes/get-reportes"
 
 /** Listas vacías estables para la capa que no se muestra. */
-const SIN_REPORTES: Report[] = []
+const SIN_REPORTES: ReporteMapa[] = []
 const SIN_MASCOTAS: MascotaMapa[] = []
 const SIN_GRUPOS: GrupoMapa[] = []
-
-/**
- * Interfaz que representa un reporte con sus datos para visualizar en el mapa
- */
-interface Report {
-  id: number
-  title: string
-  description: string
-  category: string
-  priority: string
-  status: string
-  estadoId?: number | null
-  location: string
-  coordinates: [number, number]
-  author: string
-  createdAt: string
-  image?: string
-  estadoOperativo?: EstadoOperativo | null
-  cuadrillaNombre?: string | null
-}
 
 /**
  * Props del componente MapContainer
  */
 interface MapContainerProps {
-  reports: Report[]
+  reports: ReporteMapa[]
   showLegend?: boolean
   /** Modo selección: se propaga a `LeafletMap` para avisar qué reporte se eligió al hacer click. */
   onSeleccionarReporte?: (reporteId: number) => void
@@ -68,6 +49,12 @@ interface MapContainerProps {
   ubicacionPersona?: UbicacionPersonaMapa | null
   /** Crece cada vez que el mapa debe volver a centrarse en la persona (al volver a la app). */
   pedidoCentrar?: number
+  /** Reporte o mascota elegidos: se muestran en una tarjeta en lugar del popup de Leaflet. */
+  elegido?: ElegidoMapa | null
+  /** Con esta prop el mapa usa la tarjeta propia; `null` la cierra. */
+  onElegir?: (elegido: ElegidoMapa | null) => void
+  /** Deja acercar y alejar el mapa desde afuera. */
+  controlRef?: RefObject<ControlMapa | null>
 }
 
 /**
@@ -77,7 +64,7 @@ interface MapContainerProps {
  * @param showLegend - Indica si se debe mostrar la leyenda de colores; por defecto `true`
  * @returns El elemento JSX que contiene el mapa y sus superposiciones (leyenda e instrucciones)
  */
-export function MapContainer({ reports, mascotas = SIN_MASCOTAS, layer = "reportes", showLegend = true, onSeleccionarReporte, focoReporte = null, grupos = SIN_GRUPOS, onCambioZona, ubicacionPersona = null, pedidoCentrar = 0 }: MapContainerProps) {
+export function MapContainer({ reports, mascotas = SIN_MASCOTAS, layer = "reportes", showLegend = true, onSeleccionarReporte, focoReporte = null, grupos = SIN_GRUPOS, onCambioZona, ubicacionPersona = null, pedidoCentrar = 0, elegido = null, onElegir, controlRef }: MapContainerProps) {
   return (
     <div className="relative w-full h-full">
       {/* Componente principal del mapa de Leaflet */}
@@ -90,37 +77,46 @@ export function MapContainer({ reports, mascotas = SIN_MASCOTAS, layer = "report
         onCambioZona={onCambioZona}
         ubicacionPersona={ubicacionPersona}
         pedidoCentrar={pedidoCentrar}
+        elegido={elegido}
+        onElegir={onElegir}
+        controlRef={controlRef}
       />
 
       {showLegend && layer === "reportes" && (
-        <aside aria-label="Leyenda del mapa" className="map-legend-card vidrio-liquido absolute bottom-[calc(6.75rem+env(safe-area-inset-bottom))] left-3 z-10 w-41 px-2 py-1 sm:left-5 md:w-52 md:p-3">
-          <p className="text-xs font-bold leading-tight text-foreground md:text-sm">Prioridad</p>
-          <ul className="mt-0.5 flex flex-wrap gap-x-1.5 gap-y-0.5 text-[11px] leading-tight md:mt-1 md:gap-x-2 md:text-xs">
-            {(["Alta", "Media", "Baja"] as const).map((prioridad) => (
-              <li key={prioridad} className="flex items-center gap-1">
-                <span aria-hidden="true" className="size-2 shrink-0 rounded-full" style={{ backgroundColor: getPriorityColor(prioridad) }} />
-                {prioridad}
-              </li>
-            ))}
-          </ul>
-          <div className="mt-1 flex items-center gap-1.5 border-t border-border pt-1 md:mt-2 md:gap-2 md:pt-2">
-            <span aria-hidden="true" className="relative mx-0.5 size-3.5 shrink-0 rounded-full border-2 border-card bg-muted ring-2 ring-[var(--semantic-admin)] md:size-4.5">
-              <span className="absolute -right-1.5 -bottom-1 flex size-3 items-center justify-center rounded-full bg-[var(--semantic-admin)] text-card">
-                <Shield className="size-2" strokeWidth={2.5} />
+        <aside aria-label="Leyenda del mapa" className="vidrio-liquido vidrio-lectura absolute bottom-[calc(var(--bottom-nav-space)+1.75rem)] left-3 z-10 rounded-[1.125rem] border px-3 py-2 text-xs font-medium leading-4 sm:left-5">
+          <div className="flex items-center gap-1.5">
+            <p className="font-bold">Prioridad</p>
+            <ul className="flex gap-1.5">
+              {(["Alta", "Media", "Baja"] as const).map((prioridad) => (
+                <li key={prioridad} className="flex items-center gap-1">
+                  <span aria-hidden="true" className="size-2.5 shrink-0 rounded-full" style={{ backgroundColor: getPriorityColor(prioridad) }} />
+                  {prioridad}
+                </li>
+              ))}
+            </ul>
+          </div>
+          <p className="mt-1.5 flex items-center gap-2 font-semibold text-[color:color-mix(in_oklab,var(--semantic-admin)_50%,var(--foreground))]">
+            <span aria-hidden="true" className="relative size-3.5 shrink-0 rounded-full border-2 border-[var(--semantic-admin)] bg-card">
+              <span className="absolute -right-1.5 -bottom-1 flex size-2.5 items-center justify-center rounded-full bg-[var(--semantic-admin)] text-card">
+                <Shield className="size-1.75" strokeWidth={3} />
               </span>
             </span>
-            <p className="min-w-0 pl-0.5 text-[11px] font-semibold leading-tight text-[color:color-mix(in_oklab,var(--semantic-admin)_50%,var(--foreground))] md:text-xs">Tomado por Defensoría</p>
-          </div>
+            Tomado por Defensoría
+          </p>
         </aside>
       )}
 
-      {/* Instrucciones de uso del mapa - Oculta en mobile para no saturar */}
-      <div className="map-legend-card absolute right-5 top-28 hidden max-w-xs z-10 md:block">
-        <p className="text-xs text-muted-foreground flex items-center gap-2">
-          <MousePointer2 className="size-4" aria-hidden="true" />
-          <span>Haz clic en los marcadores para ver detalles</span>
-        </p>
-      </div>
+      {onElegir && elegido && <TarjetaMapa elegido={elegido} onCerrar={() => onElegir(null)} />}
+
+      {/* Instrucciones de uso del mapa, en los mapas sin tarjeta. Ocultas en mobile para no saturar. */}
+      {!onElegir && (
+        <div className="map-legend-card absolute right-5 top-28 hidden max-w-xs z-10 md:block">
+          <p className="text-xs text-muted-foreground flex items-center gap-2">
+            <MousePointer2 className="size-4" aria-hidden="true" />
+            <span>Haz clic en los marcadores para ver detalles</span>
+          </p>
+        </div>
+      )}
     </div>
   )
 }
