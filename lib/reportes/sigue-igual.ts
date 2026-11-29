@@ -28,11 +28,14 @@ export type ConteoSigueIgual = {
   deshacible: boolean
 }
 
+/** Lo que se lee de un reporte: el conteo y si hay una foto de reparación para confirmar. */
+export type LecturaSigueIgual = ConteoSigueIgual & { fotoEnVerificacion: boolean }
+
 /** Conteo después de verificar o deshacer, con los puntos que ganó la cuenta. */
 export type VerificacionGuardada = ConteoSigueIgual & { puntos: number }
 
 /** Estado completo que necesitan los botones. */
-export type EstadoSigueIgual = ConteoSigueIgual & { participacion: ParticipacionSigueIgual }
+export type EstadoSigueIgual = LecturaSigueIgual & { participacion: ParticipacionSigueIgual }
 
 /** Tope de reportes por consulta, igual que `estado_sigue_igual` en la base. */
 export const MAXIMO_REPORTES_SIGUE_IGUAL = 100
@@ -59,13 +62,14 @@ export function textoVecinos({ vecinos, reparados }: Pick<ConteoSigueIgual, "vec
 }
 
 /**
- * Indica si «Está reparado» es un aviso de un toque: sin cuenta habilitada y en un reporte Pendiente.
+ * Indica si «Está reparado» es un aviso de un toque: sin cuenta habilitada, en un
+ * reporte Pendiente y sin una foto en verificación.
  *
  * @param estado - Estado de la persona.
  * @param aceptaReparacion - El reporte está Pendiente.
  */
 export function avisaReparadoSinFoto(estado: EstadoSigueIgual | null, aceptaReparacion: boolean): boolean {
-  return aceptaReparacion && (estado?.participacion === "ingresar" || estado?.participacion === "confirmar")
+  return aceptaReparacion && !estado?.fotoEnVerificacion && (estado?.participacion === "ingresar" || estado?.participacion === "confirmar")
 }
 
 /** Agradecimiento según lo que dijo la persona. */

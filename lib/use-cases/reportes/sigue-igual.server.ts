@@ -9,7 +9,7 @@ import type { PostgrestError, SupabaseClient } from "@supabase/supabase-js"
 
 import { canParticipateInCommunity, esRolOperador } from "@/lib/authz/roles"
 import type { UsuarioDeLectura } from "@/lib/auth/usuario-de-lectura"
-import type { ConteoSigueIgual, OpinionSigueIgual, ParticipacionSigueIgual, VerificacionGuardada } from "@/lib/reportes/sigue-igual"
+import type { ConteoSigueIgual, LecturaSigueIgual, OpinionSigueIgual, ParticipacionSigueIgual, VerificacionGuardada } from "@/lib/reportes/sigue-igual"
 
 import { mostrarParticipacionReparacion } from "./evidencia-reparacion"
 
@@ -119,15 +119,15 @@ export async function leerSigueIgual(
   servicio: SupabaseClient,
   reportes: number[],
   vecino: VecinoSigueIgual,
-): Promise<Record<number, ConteoSigueIgual>> {
+): Promise<Record<number, LecturaSigueIgual>> {
   const { data, error } = await servicio.rpc("estado_sigue_igual", {
     p_reportes: reportes,
     p_usuario_id: vecino.usuarioId,
     p_dispositivo: vecino.dispositivo,
   })
   if (error) throw error
-  const filas = (data ?? []) as Array<FilaConteo & { reporte_id: number }>
-  return Object.fromEntries(filas.map((fila) => [fila.reporte_id, conteoDe(fila)]))
+  const filas = (data ?? []) as Array<FilaConteo & { reporte_id: number; foto_en_verificacion: boolean }>
+  return Object.fromEntries(filas.map((fila) => [fila.reporte_id, { ...conteoDe(fila), fotoEnVerificacion: fila.foto_en_verificacion }]))
 }
 
 /**

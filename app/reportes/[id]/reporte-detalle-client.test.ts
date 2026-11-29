@@ -295,7 +295,7 @@ describe("comparación «Antes / Después» sobre la foto de la tarjeta (S10, S1
 })
 
 describe("confirmación rápida «Sigue igual» (#285)", () => {
-  const sigueIgual = { vecinos: 4, reparados: 0, opinion: null, disponibleDesde: null, deshacible: true, participacion: "si" as const }
+  const sigueIgual = { vecinos: 4, reparados: 0, opinion: null, disponibleDesde: null, deshacible: true, fotoEnVerificacion: false, participacion: "si" as const }
   const sinEvidencia: SeccionReparacionVista = { ...seccionReparacion, evidencia: null, puedeInformar: true }
   /** Ficha con los parámetros de URL y las propiedades indicadas. */
   const ficha = (query: string, extra: Partial<ReporteDetalleInicial>) => {

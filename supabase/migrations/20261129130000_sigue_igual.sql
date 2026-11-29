@@ -38,6 +38,15 @@ revoke all on public.verificaciones_sigue_igual from public, anon, authenticated
 grant select, insert, delete on public.verificaciones_sigue_igual to service_role;
 revoke all on sequence public.verificaciones_sigue_igual_id_seq from public, anon, authenticated;
 
+/** Indica si hay una foto publicada en verificación; la que espera moderación no se revela. */
+create function private.foto_en_verificacion(p_reporte_id bigint)
+returns boolean language sql stable security definer set search_path = '' as $$
+  select exists (select 1 from public.evidencias_reparacion e
+    where e.reporte_id = p_reporte_id and e.estado = 'en_verificacion')
+$$;
+comment on function private.foto_en_verificacion(bigint) is
+'El reporte tiene una foto de reparación publicada que los vecinos pueden confirmar.';
+
 /** Cuenta con la que un dispositivo verificó el reporte por última vez; `null` si nunca lo hizo. */
 create function private.cuenta_de_dispositivo(p_reporte_id bigint, p_dispositivo text)
 returns uuid language sql stable security definer set search_path = '' as $$
@@ -128,7 +137,7 @@ comment on function private.preparar_sigue_igual(bigint, uuid, text) is
  * (`registrada = false`, sin puntos) y dar la otra cambia la vigente, sin abrir otro plazo. Para no
  * contar dos veces al mismo vecino, lo que el dispositivo haya dicho sin cuenta pasa a ella, y sin
  * sesión vale también lo que el dispositivo dijo con una cuenta (`deshacible = false`). «Reparado»
- * es solo un aviso sin cuenta en un reporte Pendiente (PSI01): con cuenta se informa con una foto
+ * es solo un aviso sin cuenta en un reporte Pendiente y sin foto en verificación (PSI01): con cuenta se informa con una foto
  * (PSI04). Nunca cambia el estado. Sin cuenta falla con PSI03 si su red ya registró 30 en una hora.
  */
 create function public.registrar_sigue_igual(
@@ -147,7 +156,7 @@ begin
       raise exception using errcode = 'PSI04', message = 'Con cuenta la reparación se informa con una foto';
     end if;
     perform 1 from public.reportes r where r.id = p_reporte_id and r.estado_id = 1;
-    if not found then
+    if not found or private.foto_en_verificacion(p_reporte_id) then
       raise exception using errcode = 'PSI01', message = 'El reporte no acepta avisos de reparación';
     end if;
   end if;
@@ -231,14 +240,15 @@ comment on function public.deshacer_sigue_igual(bigint, uuid, text) is
  */
 create function public.estado_sigue_igual(p_reportes bigint[], p_usuario_id uuid, p_dispositivo text)
 returns table (reporte_id bigint, vecinos integer, reparados integer, opinion text,
-  disponible_desde timestamptz, deshacible boolean)
+  disponible_desde timestamptz, deshacible boolean, foto_en_verificacion boolean)
 language plpgsql stable security definer set search_path = '' as $$
 begin
   if coalesce(cardinality(p_reportes), 0) > 100 then
     raise exception 'Demasiados reportes' using errcode = 'invalid_parameter_value';
   end if;
   return query
-  select r.id, o.vecinos, o.reparados, g.opinion, g.disponible_desde, coalesce(g.deshacible, true)
+  select r.id, o.vecinos, o.reparados, g.opinion, g.disponible_desde, coalesce(g.deshacible, true),
+    private.foto_en_verificacion(r.id)
   from public.reportes r
   cross join lateral private.opiniones_sigue_igual(r.id) o
   left join lateral private.vigente_sigue_igual(r.id, p_usuario_id, p_dispositivo) g on true
@@ -248,7 +258,7 @@ $$;
 comment on function public.estado_sigue_igual(bigint[], uuid, text) is
 'Vecinos que dijeron que cada reporte sigue igual y disponibilidad de la cuenta o el dispositivo.';
 
-revoke all on function private.cuenta_de_dispositivo(bigint, text), private.opiniones_sigue_igual(bigint), private.vigente_sigue_igual(bigint, uuid, text), private.preparar_sigue_igual(bigint, uuid, text),
+revoke all on function private.foto_en_verificacion(bigint), private.cuenta_de_dispositivo(bigint, text), private.opiniones_sigue_igual(bigint), private.vigente_sigue_igual(bigint, uuid, text), private.preparar_sigue_igual(bigint, uuid, text),
   public.registrar_sigue_igual(bigint, uuid, text, text, text), public.deshacer_sigue_igual(bigint, uuid, text),
   public.estado_sigue_igual(bigint[], uuid, text)
   from public, anon, authenticated, service_role;

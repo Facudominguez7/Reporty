@@ -104,7 +104,7 @@ describe("ReporteDetallePage", () => {
       eventos: [],
     })
     mocks.obtenerSeccionReparacion.mockReset().mockResolvedValue(null)
-    mocks.leerSigueIgual.mockReset().mockResolvedValue({ 5: { vecinos: 4, reparados: 0, opinion: null, disponibleDesde: null, deshacible: true } })
+    mocks.leerSigueIgual.mockReset().mockResolvedValue({ 5: { vecinos: 4, reparados: 0, opinion: null, disponibleDesde: null, deshacible: true, fotoEnVerificacion: false } })
   })
 
   afterEach(() => {
@@ -371,7 +371,7 @@ describe("ReporteDetallePage", () => {
 
   it("pasa «Sigue igual» al detalle y nunca rompe la ficha si no se puede leer", async () => {
     mocks.getUser.mockResolvedValue({ data: { user: null } })
-    expect((await renderPage()).props.sigueIgual).toEqual({ vecinos: 4, reparados: 0, opinion: null, disponibleDesde: null, deshacible: true, participacion: "ingresar" })
+    expect((await renderPage()).props.sigueIgual).toEqual({ vecinos: 4, reparados: 0, opinion: null, disponibleDesde: null, deshacible: true, fotoEnVerificacion: false, participacion: "ingresar" })
 
     mocks.leerSigueIgual.mockRejectedValue(new Error("base no disponible"))
     const page = await renderPage()

@@ -4,7 +4,7 @@ import { useEffect, useRef, useState } from "react"
 import { CircleCheck } from "lucide-react"
 
 import { Button } from "@/components/ui/button"
-import { agradecimiento, avisaReparadoSinFoto, enlaceAccionRapida, textoVecinos, type EstadoSigueIgual } from "@/lib/reportes/sigue-igual"
+import { agradecimiento, avisaReparadoSinFoto, enlaceAccionRapida, textoVecinos, type AccionRapida, type EstadoSigueIgual } from "@/lib/reportes/sigue-igual"
 import { leerEstadoSigueIgual } from "@/lib/reportes/sigue-igual-cliente"
 
 import { useSigueIgual, type ControlSigueIgual } from "./use-sigue-igual"
@@ -68,6 +68,11 @@ export function BotonesFilaSigueIgual({ control, hrefReparado }: BotonesSigueIgu
   )
 }
 
+/** Con una foto en verificación la ficha la muestra a todos; ver esa foto no pide cuenta. */
+export function accionReparado(estado: EstadoSigueIgual | null): AccionRapida {
+  return estado?.fotoEnVerificacion ? "verificar" : "reparado"
+}
+
 /**
  * Fila de «Sigue igual» para la tarjeta del listado y el popup del mapa. Lee su estado al
  * montarse y reserva su alto para que nada se mueva cuando llega.
@@ -101,7 +106,7 @@ export function FilaSigueIgual({
   return (
     <BotonesFilaSigueIgual
       control={control}
-      hrefReparado={aceptaReparacion ? enlaceAccionRapida(reporteId, "reparado", returnTo) : null}
+      hrefReparado={aceptaReparacion ? enlaceAccionRapida(reporteId, accionReparado(estado), returnTo) : null}
     />
   )
 }

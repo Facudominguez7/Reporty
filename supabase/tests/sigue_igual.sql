@@ -157,6 +157,16 @@ select public.registrar_sigue_igual(-928501,'10000000-0000-0000-0000-00000002850
 reset role; update public.verificaciones_sigue_igual set created_at = now() - interval '8 days' where reporte_id = -928501; set local role service_role;
 select public.registrar_sigue_igual(-928501,'10000000-0000-0000-0000-000000028502',d2,red,'igual') from sin_cuenta;
 select pg_temp.exigir((select not registrada and vecinos = 1 and reparados = 0 and opinion = 'igual' and not deshacible from sin_cuenta, public.registrar_sigue_igual(-928501,null,d1,red,'reparado')), 'sin sesión no pisa la opinión vigente de la cuenta en otro dispositivo');
+-- Con una foto en verificación no se avisa sin foto, y solo esa foto pública se informa.
+reset role;
+insert into public.evidencias_reparacion (reporte_id, autor_id, comentario, estado)
+  values (-928501,'10000000-0000-0000-0000-000000028502','Arreglado','informada');
+set local role service_role;
+select pg_temp.exigir((select not foto_en_verificacion from public.estado_sigue_igual(array[-928501]::bigint[],null,null)), 'una foto sin moderar no se revela');
+reset role; update public.evidencias_reparacion set estado = 'en_verificacion', publicada_at = now() where reporte_id = -928501; set local role service_role;
+select pg_temp.exigir((select foto_en_verificacion from public.estado_sigue_igual(array[-928501]::bigint[],null,null)), 'la foto en verificación se informa');
+select pg_temp.exigir(pg_temp.rechaza(format('select public.registrar_sigue_igual(-928501,null,%L,%L,%L)', repeat('9',64), red, 'reparado'),'PSI01'), 'con foto en verificación no se avisa') from sin_cuenta;
+reset role; delete from public.evidencias_reparacion where reporte_id = -928501; set local role service_role;
 reset role; delete from public.verificaciones_sigue_igual where reporte_id = -928501; set local role service_role;
 -- Tope: 30 por red y hora; una red de hace más de un día se borra.
 reset role;

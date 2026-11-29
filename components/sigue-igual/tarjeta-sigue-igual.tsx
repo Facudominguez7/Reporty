@@ -32,6 +32,7 @@ function textosTarjeta(estado: EstadoSigueIgual, recienVerificado: boolean): [st
   const hayOpiniones = estado.vecinos + estado.reparados > 0
   if (estado.participacion === "no") return [textoVecinos(estado), "Según quienes pasaron por ahí"]
   if (estado.disponibleDesde && recienVerificado) return [textoVecinos(estado), agradecimiento(estado.opinion)]
+  if (estado.disponibleDesde && !estado.deshacible) return [textoYaOpino(estado.opinion), "Para cambiarlo, ingresá con la cuenta que usaste"]
   if (estado.disponibleDesde) {
     return [textoYaOpino(estado.opinion), `Podés volver a verificarlo el ${diaYMes(estado.disponibleDesde)}`]
   }
@@ -115,7 +116,7 @@ function AccionesSigueIgual({
   const puedeCambiar = !verificado || estado.deshacible
   return (
     <>
-      <div className="flex gap-2">
+      <div className="flex gap-2 empty:hidden">
         {puedeCambiar && (
           <Button
             type="button"

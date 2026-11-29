@@ -2,7 +2,7 @@
  * Lectura por lote del estado «Sigue igual» desde el navegador: las tarjetas que se montan
  * juntas comparten un solo pedido a `/api/reportes/sigue-igual`.
  */
-import { MAXIMO_REPORTES_SIGUE_IGUAL, type ConteoSigueIgual, type EstadoSigueIgual, type ParticipacionSigueIgual } from "./sigue-igual"
+import { MAXIMO_REPORTES_SIGUE_IGUAL, type EstadoSigueIgual, type LecturaSigueIgual, type ParticipacionSigueIgual } from "./sigue-igual"
 
 type Pendiente = { id: number; resolver: (estado: EstadoSigueIgual | null) => void }
 
@@ -16,7 +16,7 @@ async function pedirGrupo(grupo: Pendiente[]) {
     if (!respuesta.ok) throw new Error(`Respuesta ${respuesta.status}`)
     const { participacion, reportes } = (await respuesta.json()) as {
       participacion: ParticipacionSigueIgual
-      reportes: Record<string, ConteoSigueIgual>
+      reportes: Record<string, LecturaSigueIgual>
     }
     for (const { id, resolver } of grupo) resolver(reportes[id] ? { ...reportes[id], participacion } : null)
   } catch (error) {

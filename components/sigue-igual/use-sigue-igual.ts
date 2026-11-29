@@ -47,8 +47,12 @@ export function useSigueIgual(
       }
       const { puntos, ...conteo } = resultado.data
       // Verificar no cambia lo que puede hacer la persona; si no se había leído, se lee ahora.
-      const participacion = (estado ?? (await leerEstadoSigueIgual(reporteId)))?.participacion ?? "ingresar"
-      cambiarEstado({ ...conteo, participacion })
+      const previo = estado ?? (await leerEstadoSigueIgual(reporteId))
+      cambiarEstado({
+        ...conteo,
+        participacion: previo?.participacion ?? "ingresar",
+        fotoEnVerificacion: previo?.fotoEnVerificacion ?? false,
+      })
       setRecienVerificado(verificado)
       if (puntos > 0) toast.success(`¡Gracias por verificarlo! +${puntos} ${puntos === 1 ? "punto" : "puntos"}`)
     } catch (error) {

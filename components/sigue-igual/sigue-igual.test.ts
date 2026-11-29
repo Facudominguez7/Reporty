@@ -9,14 +9,14 @@ vi.mock("@/app/reportes/[id]/sigue-igual-actions", () => ({ registrarSigueIgualA
 
 import { ReportCompactCard } from "@/components/report-compact-card"
 import { avisaReparadoSinFoto, type EstadoSigueIgual } from "@/lib/reportes/sigue-igual"
-import { BotonesFilaSigueIgual } from "./fila-sigue-igual"
+import { accionReparado, BotonesFilaSigueIgual } from "./fila-sigue-igual"
 import { huecoSigueIgual } from "./popup-sigue-igual"
 import { enlaceReparadoSinCuenta, HojaSigueIgual, TarjetaSigueIgual } from "./tarjeta-sigue-igual"
 import type { ControlSigueIgual } from "./use-sigue-igual"
 
 /** Control de prueba con el estado indicado. */
 const control = (estado: Partial<EstadoSigueIgual> | null, recienVerificado = false): ControlSigueIgual => ({
-  estado: estado && { vecinos: 4, reparados: 0, opinion: estado.disponibleDesde ? "igual" : null, disponibleDesde: null, deshacible: true, participacion: "si", ...estado },
+  estado: estado && { vecinos: 4, reparados: 0, opinion: estado.disponibleDesde ? "igual" : null, disponibleDesde: null, deshacible: true, fotoEnVerificacion: false, participacion: "si", ...estado },
   recienVerificado, guardando: false, verificar: vi.fn(), avisarReparado: vi.fn(), deshacer: vi.fn(),
 })
 const tarjeta = (c: ControlSigueIgual, onReparado: (() => void) | null = () => {}, hrefReparado: string | null = null) =>
@@ -86,6 +86,7 @@ describe("tarjeta de la ficha", () => {
       expect(html).not.toContain("Deshacer")
       expect(html).not.toContain("<button")
     }
+    expect(tarjeta(salio, null)).toContain("ingresá con la cuenta que usaste")
   })
 
   it("el operador no ve botones aunque su dispositivo haya verificado sin sesión", () => {
@@ -138,6 +139,15 @@ describe("fila del listado y el mapa", () => {
     const aviso = fila(control({ participacion: "ingresar", vecinos: 0, reparados: 1, opinion: "reparado", disponibleDesde: hasta }))
     for (const texto of ["1 vecino dice que está reparado", "Avisaste que está reparado", "Deshacer"]) expect(aviso).toContain(texto)
     expect(fila(control(null))).not.toContain("vecino")
+  })
+
+  it("con una foto en verificación lleva a verla en vez de avisar sin foto", () => {
+    const conFoto = control({ participacion: "ingresar", fotoEnVerificacion: true })
+    expect(accionReparado(conFoto.estado)).toBe("verificar")
+    expect(accionReparado(control({}).estado)).toBe("reparado")
+    const html = fila(conFoto, "/reportes/7?accion=verificar")
+    expect(html).toContain('href="/reportes/7?accion=verificar"')
+    expect(html).not.toContain("Está reparado</button>")
   })
 
   it("el hueco del popup identifica el reporte", () => {
