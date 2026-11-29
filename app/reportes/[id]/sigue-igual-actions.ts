@@ -45,10 +45,9 @@ async function conVecino(
     // Sin el rol no se sabe si es un operador: no se escribe.
     if (rol?.error || (user && esRolOperador(rol?.data?.roleId))) return { success: false, error: MENSAJE_CUENTA_SIGUE_IGUAL }
     const almacen = await cookies()
-    const vecino: VecinoSigueIgual = user && puedeInformarReparacion(user, rol?.data?.roleId)
-      ? { usuarioId: user.id, dispositivo: leerDispositivo(almacen) }
-      : { usuarioId: null, dispositivo: dispositivoDe(almacen) }
-    return await ejecutar(id.data, vecino)
+    const usuarioId = user && puedeInformarReparacion(user, rol?.data?.roleId) ? user.id : null
+    // La cuenta guarda también su dispositivo: si cierra sesión sigue siendo el mismo vecino.
+    return await ejecutar(id.data, { usuarioId, dispositivo: dispositivoDe(almacen) })
   } catch (error) {
     console.error("Error en «Sigue igual»:", error)
     return { success: false, error: "No pudimos guardar tu verificación. Probá de nuevo." }

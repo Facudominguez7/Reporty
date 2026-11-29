@@ -16,7 +16,7 @@ import type { ControlSigueIgual } from "./use-sigue-igual"
 
 /** Control de prueba con el estado indicado. */
 const control = (estado: Partial<EstadoSigueIgual> | null, recienVerificado = false): ControlSigueIgual => ({
-  estado: estado && { vecinos: 4, disponibleDesde: null, participacion: "si", ...estado },
+  estado: estado && { vecinos: 4, disponibleDesde: null, deshacible: true, participacion: "si", ...estado },
   recienVerificado, guardando: false, verificar: vi.fn(), deshacer: vi.fn(),
 })
 const tarjeta = (c: ControlSigueIgual, onReparado: (() => void) | null = () => {}, hrefReparado: string | null = null) =>
@@ -55,6 +55,15 @@ describe("tarjeta de la ficha", () => {
     expect(html).toContain("Sigue igual")
     expect(html).toContain(`href="${href}"`)
     expect(hoja(visitante, null, href)).toContain(`href="${href}"`)
+  })
+
+  it("verificado con una cuenta y sin sesión no ofrece deshacer", () => {
+    const salio = control({ participacion: "ingresar", disponibleDesde: hasta, deshacible: false })
+    for (const html of [fila(salio), tarjeta(salio, null)]) {
+      expect(html).toContain("ijiste que sigue igual")
+      expect(html).not.toContain("Deshacer")
+      expect(html).not.toContain("<button")
+    }
   })
 
   it("el operador no ve botones aunque su dispositivo haya verificado sin sesión", () => {

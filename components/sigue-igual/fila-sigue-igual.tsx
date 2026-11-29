@@ -42,9 +42,11 @@ export function BotonesFilaSigueIgual({ control, hrefReparado }: BotonesSigueIgu
             <CircleCheck className="size-4 shrink-0" aria-hidden="true" />
             Dijiste que sigue igual
           </span>
-          <Button type="button" variant="ghost" size="sm" className="min-h-11 shrink-0 px-3" aria-disabled={control.guardando} onClick={() => void conFoco(control.deshacer)}>
-            Deshacer
-          </Button>
+          {estado?.deshacible && (
+            <Button type="button" variant="ghost" size="sm" className="min-h-11 shrink-0 px-3" aria-disabled={control.guardando} onClick={() => void conFoco(control.deshacer)}>
+              Deshacer
+            </Button>
+          )}
         </div>
       ) : (
         <div className="flex gap-2">

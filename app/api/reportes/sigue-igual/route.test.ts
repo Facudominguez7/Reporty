@@ -18,12 +18,12 @@ describe("GET /api/reportes/sigue-igual", () => {
   beforeEach(() => {
     vi.clearAllMocks()
     mocks.usuario.mockResolvedValue(null)
-    mocks.rpc.mockResolvedValue({ data: [{ reporte_id: 7, vecinos: 4, disponible_desde: null }], error: null })
+    mocks.rpc.mockResolvedValue({ data: [{ reporte_id: 7, vecinos: 4, disponible_desde: null, deshacible: true }], error: null })
   })
 
   it("devuelve el conteo a un visitante, sin caché", async () => {
     const respuesta = await pedir("7,7,8")
-    expect(await respuesta.json()).toEqual({ participacion: "ingresar", reportes: { 7: { vecinos: 4, disponibleDesde: null } } })
+    expect(await respuesta.json()).toEqual({ participacion: "ingresar", reportes: { 7: { vecinos: 4, disponibleDesde: null, deshacible: true } } })
     expect(respuesta.headers.get("Cache-Control")).toBe("private, no-store")
     expect(mocks.rpc).toHaveBeenCalledWith("estado_sigue_igual", { p_reportes: [7, 8], p_usuario_id: null, p_dispositivo: null })
   })
@@ -37,7 +37,7 @@ describe("GET /api/reportes/sigue-igual", () => {
     mocks.usuario.mockResolvedValue(usuario)
     mocks.rol.mockResolvedValue({ data: { roleId }, error: null })
     expect((await (await pedir("7")).json()).participacion).toBe(participacion)
-    expect(mocks.rpc).toHaveBeenCalledWith("estado_sigue_igual", { p_reportes: [7], p_usuario_id: "u", p_dispositivo: null })
+    expect(mocks.rpc).toHaveBeenCalledWith("estado_sigue_igual", { p_reportes: [7], p_usuario_id: participacion === "si" ? "u" : null, p_dispositivo: null })
   })
 
   it("reconoce al dispositivo sin crear uno", async () => {

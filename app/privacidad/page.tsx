@@ -151,8 +151,8 @@ const sections: LegalSection[] = [
         <p>Usamos dos tipos de cookies:</p>
         <ul>
           <li>
-            <strong>Necesarias:</strong> mantienen tu sesión iniciada; sin ellas no podés usar tu cuenta. Si verificás un reporte
-            sin cuenta, una recuerda con un código al azar cuáles ya verificaste.
+            <strong>Necesarias:</strong> mantienen tu sesión iniciada; sin ellas no podés usar tu cuenta. Si verificás un reporte,
+            una recuerda con un código al azar cuáles ya verificaste, también si cerrás sesión.
           </li>
           <li>
             <strong>De medición:</strong> las de Google Analytics, que cuentan visitas de forma agregada.

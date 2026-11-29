@@ -26,17 +26,18 @@ describe("acciones «Sigue igual»", () => {
     mocks.getUser.mockResolvedValue({ data: { user: cuenta } })
     mocks.rol.mockResolvedValue({ data: { roleId: 2 }, error: null })
     mocks.rpc.mockReturnValue({ single: mocks.single })
-    mocks.single.mockResolvedValue({ data: { vecinos: 5, disponible_desde: "2026-12-06T12:00:00Z", puntos: 1 }, error: null })
+    mocks.single.mockResolvedValue({ data: { vecinos: 5, disponible_desde: "2026-12-06T12:00:00Z", puntos: 1, deshacible: true }, error: null })
   })
 
   it("con cuenta registra y deshace con la sesión, e informa el punto", async () => {
-    expect(await registrarSigueIgualAction(7)).toEqual({ success: true, data: { vecinos: 5, disponibleDesde: "2026-12-06T12:00:00Z", puntos: 1 } })
+    expect(await registrarSigueIgualAction(7)).toEqual({ success: true, data: { vecinos: 5, disponibleDesde: "2026-12-06T12:00:00Z", puntos: 1, deshacible: true } })
     expect(mocks.rpc).toHaveBeenCalledWith("registrar_sigue_igual", {
-      p_reporte_id: 7, p_usuario_id: "u", p_dispositivo: null, p_red: expect.stringMatching(/^[0-9a-f]{64}$/),
+      p_reporte_id: 7, p_usuario_id: "u", p_dispositivo: expect.stringMatching(/^[0-9a-f]{64}$/), p_red: expect.stringMatching(/^[0-9a-f]{64}$/),
     })
-    expect(await deshacerSigueIgualAction(7)).toEqual({ success: true, data: { vecinos: 5, disponibleDesde: null, puntos: 0 } })
-    expect(mocks.rpc).toHaveBeenLastCalledWith("deshacer_sigue_igual", { p_reporte_id: 7, p_usuario_id: "u", p_dispositivo: null })
-    expect(mocks.cookies.size).toBe(0)
+    expect(await deshacerSigueIgualAction(7)).toEqual({ success: true, data: { vecinos: 5, disponibleDesde: null, puntos: 0, deshacible: true } })
+    expect(mocks.rpc).toHaveBeenLastCalledWith("deshacer_sigue_igual", {
+      p_reporte_id: 7, p_usuario_id: "u", p_dispositivo: mocks.rpc.mock.calls[0][1].p_dispositivo,
+    })
   })
 
   it.each([

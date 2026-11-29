@@ -9,7 +9,7 @@ import { obtenerUsuarioDeLectura } from "@/lib/auth/usuario-de-lectura"
 import { getUserRoleContext } from "@/lib/authz/roles"
 import { leerDispositivo } from "@/lib/reportes/dispositivo.server"
 import { MAXIMO_REPORTES_SIGUE_IGUAL } from "@/lib/reportes/sigue-igual"
-import { leerSigueIgual, participacionSigueIgual } from "@/lib/use-cases/reportes/sigue-igual.server"
+import { leerSigueIgual, participacionSigueIgual, vecinoQueMira } from "@/lib/use-cases/reportes/sigue-igual.server"
 import { createAdminClient } from "@/utils/supabase/admin"
 import { createClient } from "@/utils/supabase/server"
 
@@ -34,14 +34,11 @@ export async function GET(request: NextRequest) {
   try {
     const supabase = await createClient()
     const usuario = await obtenerUsuarioDeLectura(supabase)
-    const [reportes, rol] = await Promise.all([
-      leerSigueIgual(createAdminClient(), ids, { usuarioId: usuario?.id ?? null, dispositivo: leerDispositivo(request.cookies) }),
-      usuario ? getUserRoleContext(supabase, usuario.id) : null,
-    ])
-    return NextResponse.json(
-      { participacion: participacionSigueIgual(usuario, rol?.data?.roleId ?? null), reportes },
-      { headers: SIN_CACHE },
-    )
+    const rol = usuario ? await getUserRoleContext(supabase, usuario.id) : null
+    const participacion = participacionSigueIgual(usuario, rol?.data?.roleId ?? null)
+    const vecino = vecinoQueMira(usuario, participacion, leerDispositivo(request.cookies))
+    const reportes = await leerSigueIgual(createAdminClient(), ids, vecino)
+    return NextResponse.json({ participacion, reportes }, { headers: SIN_CACHE })
   } catch (error) {
     console.error("Error en API /api/reportes/sigue-igual:", error)
     return NextResponse.json({ error: "No pudimos leer las verificaciones" }, { status: 500, headers: SIN_CACHE })

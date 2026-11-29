@@ -106,12 +106,26 @@ select pg_temp.exigir((select deshecha and vecinos = 1 from sin_cuenta, public.d
 -- El dispositivo ingresa y verifica con su cuenta: es el mismo vecino y no gana puntos por lo ya hecho.
 select pg_temp.exigir((select disponible_desde is not null from sin_cuenta, public.estado_sigue_igual(array[-928501]::bigint[],'10000000-0000-0000-0000-000000028502',d1)), 'al ingresar ve lo que verificó sin cuenta');
 select pg_temp.exigir((select not registrada and vecinos = 1 and puntos = 0 from sin_cuenta, public.registrar_sigue_igual(-928501,'10000000-0000-0000-0000-000000028502',d1,red)), 'lo verificado sin cuenta pasa a la cuenta');
-select pg_temp.exigir((select disponible_desde is null from sin_cuenta, public.estado_sigue_igual(array[-928501]::bigint[],null,d1)), 'el dispositivo ya no la tiene');
+select pg_temp.exigir((select disponible_desde is not null and not deshacible from sin_cuenta, public.estado_sigue_igual(array[-928501]::bigint[],null,d1)), 'sin sesión ya no puede deshacerla');
 select pg_temp.exigir((select red is null and puntos = 0 from public.verificaciones_sigue_igual where reporte_id = -928501 and usuario_id = '10000000-0000-0000-0000-000000028502'), 'la cuenta no conserva la red');
 select pg_temp.exigir(pg_temp.rechaza('select public.registrar_sigue_igual(-928501,null,null,null)','PSI02'), 'alguien tiene que verificar');
-select pg_temp.exigir(pg_temp.rechaza(format('select public.registrar_sigue_igual(-928501,null,%L,null)', d1),'PSI02'), 'sin cuenta exige la red') from sin_cuenta;
+select pg_temp.exigir(pg_temp.rechaza(format('select public.registrar_sigue_igual(-928501,null,%L,null)', d2),'PSI02'), 'sin cuenta exige la red') from sin_cuenta;
 select pg_temp.exigir(pg_temp.rechaza(format('select public.registrar_sigue_igual(-928501,null,%L,%L)', 'cualquiera', red),'23514'), 'el dispositivo es un hash') from sin_cuenta;
 select pg_temp.exigir(pg_temp.rechaza(format('select public.registrar_sigue_igual(%s,null,%L,%L)', r, d1, red),'PSI01'), 'sin cuenta rechaza el reporte ' || r) from sin_cuenta, unnest(array[-928502,-928503,-928504]) r;
+-- Al revés: con cuenta, cierra sesión y verifica sin ella en el mismo dispositivo. Sigue siendo un vecino.
+reset role; delete from public.verificaciones_sigue_igual where reporte_id = -928501; set local role service_role;
+select pg_temp.exigir((select registrada and vecinos = 1 and deshacible from sin_cuenta, public.registrar_sigue_igual(-928501,'10000000-0000-0000-0000-000000028502',d1,red)), 'con cuenta se registra con su dispositivo');
+select pg_temp.exigir((select disponible_desde is not null and not deshacible from sin_cuenta, public.estado_sigue_igual(array[-928501]::bigint[],null,d1)), 'sin sesión el dispositivo ve que ya verificó y no puede deshacerlo');
+select pg_temp.exigir((select not registrada and vecinos = 1 and not deshacible from sin_cuenta, public.registrar_sigue_igual(-928501,null,d1,red)), 'sin sesión no suma otro vecino');
+select pg_temp.exigir((select not deshecha and vecinos = 1 from sin_cuenta, public.deshacer_sigue_igual(-928501,null,d1)), 'sin sesión no deshace lo de la cuenta');
+select pg_temp.exigir((select disponible_desde is null and deshacible from sin_cuenta, public.estado_sigue_igual(array[-928501]::bigint[],'10000000-0000-0000-0000-000000028501',d1)), 'otra cuenta del mismo dispositivo no hereda');
+select pg_temp.exigir((select registrada and vecinos = 2 from sin_cuenta, public.registrar_sigue_igual(-928501,'10000000-0000-0000-0000-000000028501',d1,red)), 'otra cuenta del mismo dispositivo es otro vecino');
+-- Pasados los 7 días puede repetir sin sesión, pero no es un vecino nuevo; y al ingresar tampoco.
+reset role; update public.verificaciones_sigue_igual set created_at = now() - interval '8 days' where reporte_id = -928501; set local role service_role;
+select pg_temp.exigir((select registrada and vecinos = 2 and deshacible from sin_cuenta, public.registrar_sigue_igual(-928501,null,d1,red)), 'a los 7 días repite sin sesión y no suma');
+select pg_temp.exigir((select not registrada and vecinos = 2 from sin_cuenta, public.registrar_sigue_igual(-928501,'10000000-0000-0000-0000-000000028502',d1,red)), 'al ingresar lo absorbe sin sumar');
+select pg_temp.exigir((select vecinos = 3 from sin_cuenta, public.registrar_sigue_igual(-928501,null,d2,red)), 'otro dispositivo sí suma');
+reset role; delete from public.verificaciones_sigue_igual where reporte_id = -928501; set local role service_role;
 -- Tope: 30 por red y hora; una red de hace más de un día se borra.
 reset role;
 insert into public.verificaciones_sigue_igual(reporte_id,dispositivo,red) select -928505, md5(n::text) || md5(n::text), repeat('e',64) from generate_series(1,30) n;

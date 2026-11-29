@@ -53,9 +53,9 @@ export async function registrarSigueIgualWorkflow(
       p_dispositivo: vecino.dispositivo,
       p_red: red,
     })
-    .single<{ vecinos: number; disponible_desde: string; puntos: number }>()
+    .single<{ vecinos: number; disponible_desde: string; puntos: number; deshacible: boolean }>()
   if (error) return { success: false, error: mensajeDeError(error) }
-  return { success: true, data: { vecinos: data.vecinos, disponibleDesde: data.disponible_desde, puntos: data.puntos } }
+  return { success: true, data: { vecinos: data.vecinos, disponibleDesde: data.disponible_desde, puntos: data.puntos, deshacible: data.deshacible } }
 }
 
 /**
@@ -78,7 +78,7 @@ export async function deshacerSigueIgualWorkflow(
     })
     .single<{ vecinos: number }>()
   if (error) return { success: false, error: mensajeDeError(error) }
-  return { success: true, data: { vecinos: data.vecinos, disponibleDesde: null, puntos: 0 } }
+  return { success: true, data: { vecinos: data.vecinos, disponibleDesde: null, puntos: 0, deshacible: true } }
 }
 
 /**
@@ -99,10 +99,25 @@ export async function leerSigueIgual(
     p_dispositivo: vecino.dispositivo,
   })
   if (error) throw error
-  const filas = (data ?? []) as Array<{ reporte_id: number; vecinos: number; disponible_desde: string | null }>
+  const filas = (data ?? []) as Array<{ reporte_id: number; vecinos: number; disponible_desde: string | null; deshacible: boolean }>
   return Object.fromEntries(
-    filas.map((fila) => [fila.reporte_id, { vecinos: fila.vecinos, disponibleDesde: fila.disponible_desde }]),
+    filas.map((fila) => [fila.reporte_id, { vecinos: fila.vecinos, disponibleDesde: fila.disponible_desde, deshacible: fila.deshacible }]),
   )
+}
+
+/**
+ * Quién mira, con la misma regla que la acción: solo una cuenta habilitada cuenta como tal.
+ *
+ * @param usuario - Usuario de los claims verificados, o `null` sin sesión.
+ * @param participacion - Lo que puede hacer.
+ * @param dispositivo - Hash del dispositivo.
+ */
+export function vecinoQueMira(
+  usuario: UsuarioDeLectura | null,
+  participacion: ParticipacionSigueIgual,
+  dispositivo: string | null,
+): VecinoSigueIgual {
+  return { usuarioId: participacion === "si" ? usuario?.id ?? null : null, dispositivo }
 }
 
 /**

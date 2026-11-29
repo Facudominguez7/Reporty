@@ -21,7 +21,7 @@ import { estadoFotografias, tieneRevisionRechazoPendiente } from "@/lib/moderati
 import { obtenerSeccionReparacion } from "@/lib/use-cases/reportes/evidencia-reparacion-detalle.server";
 import { obtenerGestionOperativaDetalle } from "@/lib/use-cases/cuadrillas/detalle-operativo";
 import { leerDispositivo } from "@/lib/reportes/dispositivo.server";
-import { leerSigueIgual, participacionSigueIgual } from "@/lib/use-cases/reportes/sigue-igual.server";
+import { leerSigueIgual, participacionSigueIgual, vecinoQueMira } from "@/lib/use-cases/reportes/sigue-igual.server";
 import { aceptaSigueIgual, type EstadoSigueIgual } from "@/lib/reportes/sigue-igual";
 import { createAdminClient } from "@/utils/supabase/admin";
 import { ReporteDetalleClient, type ReporteDetalleInicial } from "./reporte-detalle-client";
@@ -55,11 +55,10 @@ async function cargarSigueIgual(
   rolId: number | null,
 ): Promise<EstadoSigueIgual | null> {
   try {
-    const conteo = (await leerSigueIgual(createAdminClient(), [reporteId], {
-      usuarioId: usuario?.id ?? null,
-      dispositivo: leerDispositivo(await cookies()),
-    }))[reporteId];
-    return conteo ? { ...conteo, participacion: participacionSigueIgual(usuario, rolId) } : null;
+    const participacion = participacionSigueIgual(usuario, rolId);
+    const vecino = vecinoQueMira(usuario, participacion, leerDispositivo(await cookies()));
+    const conteo = (await leerSigueIgual(createAdminClient(), [reporteId], vecino))[reporteId];
+    return conteo ? { ...conteo, participacion } : null;
   } catch (error) {
     console.error("Error al cargar las verificaciones del reporte:", error);
     return null;

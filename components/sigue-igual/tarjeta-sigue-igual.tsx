@@ -106,15 +106,17 @@ function AccionesSigueIgual({
   const verificado = Boolean(estado.disponibleDesde)
   return (
     <div className="flex gap-2">
-      <Button
-        type="button"
-        variant="outline"
-        className="min-h-11 min-w-0 flex-1 px-2"
-        aria-disabled={control.guardando}
-        onClick={verificado ? control.deshacer : control.verificar}
-      >
-        {verificado ? "Deshacer" : <><RefreshCw className="size-4" aria-hidden="true" />Sigue igual</>}
-      </Button>
+      {(!verificado || estado.deshacible) && (
+        <Button
+          type="button"
+          variant="outline"
+          className="min-h-11 min-w-0 flex-1 px-2"
+          aria-disabled={control.guardando}
+          onClick={verificado ? control.deshacer : control.verificar}
+        >
+          {verificado ? "Deshacer" : <><RefreshCw className="size-4" aria-hidden="true" />Sigue igual</>}
+        </Button>
+      )}
       {onReparado && (
         <Button
           ref={botonReparado}

@@ -12,8 +12,11 @@ import { formatearFechaArgentina } from "@/lib/fechas/fecha-base"
  */
 export type ParticipacionSigueIgual = "si" | "ingresar" | "confirmar" | "no"
 
-/** Conteo de un reporte y desde cuándo puede volver a verificarlo la persona (`null` = ya). */
-export type ConteoSigueIgual = { vecinos: number; disponibleDesde: string | null }
+/**
+ * Conteo de un reporte y desde cuándo puede volver a verificarlo la persona (`null` = ya).
+ * `deshacible` es falso si el dispositivo lo verificó con una cuenta y ahora no tiene sesión.
+ */
+export type ConteoSigueIgual = { vecinos: number; disponibleDesde: string | null; deshacible: boolean }
 
 /** Conteo después de verificar o deshacer, con los puntos que ganó la cuenta. */
 export type VerificacionGuardada = ConteoSigueIgual & { puntos: number }

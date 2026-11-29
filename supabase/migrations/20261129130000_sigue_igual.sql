@@ -2,7 +2,8 @@
 --
 -- Un vecino puede decir que un reporte abierto sigue igual una vez cada 7 días, con o sin cuenta.
 -- Con una cuenta registrada se identifica por ella y suma 1 punto en reportes ajenos; sin cuenta,
--- por un código al azar de su dispositivo (se guarda solo su hash) y no suma puntos. Vive en una
+-- por un código al azar de su dispositivo (se guarda solo su hash) y no suma puntos. La fila de
+-- una cuenta guarda también el dispositivo: si cierra sesión, sigue siendo el mismo vecino. Vive en una
 -- tabla propia porque los comentarios admiten un solo aporte activo por persona y reporte y
 -- avisan al autor. Nunca cambia el estado del reporte. Ningún cliente lee ni escribe: todo pasa
 -- por RPC de service_role.
@@ -16,7 +17,7 @@ create table public.verificaciones_sigue_igual (
   red text check (red ~ '^[0-9a-f]{64}$'),
   puntos smallint not null default 0,
   created_at timestamptz not null default clock_timestamp(),
-  check (num_nonnulls(usuario_id, dispositivo) = 1)
+  check (num_nonnulls(usuario_id, dispositivo) >= 1)
 );
 comment on table public.verificaciones_sigue_igual is
 'Verificaciones «Sigue igual»: a lo sumo una por persona o dispositivo y reporte cada 7 días. Solo service_role.';
@@ -34,14 +35,32 @@ revoke all on public.verificaciones_sigue_igual from public, anon, authenticated
 grant select, insert, delete on public.verificaciones_sigue_igual to service_role;
 revoke all on sequence public.verificaciones_sigue_igual_id_seq from public, anon, authenticated;
 
-/** Cuenta los vecinos distintos (cuenta o dispositivo) que verificaron un reporte, sin límite de tiempo. */
+/**
+ * Cuenta los vecinos distintos que verificaron un reporte, sin límite de tiempo: cada cuenta y
+ * cada dispositivo que nunca lo verificó con una cuenta.
+ */
 create function private.vecinos_sigue_igual(p_reporte_id bigint)
 returns integer language sql stable security definer set search_path = '' as $$
   select count(distinct coalesce(v.usuario_id::text, v.dispositivo))::integer
-  from public.verificaciones_sigue_igual v where v.reporte_id = p_reporte_id
+  from public.verificaciones_sigue_igual v
+  where v.reporte_id = p_reporte_id
+    and (v.usuario_id is not null or not exists (
+      select 1 from public.verificaciones_sigue_igual c
+      where c.reporte_id = v.reporte_id and c.dispositivo = v.dispositivo and c.usuario_id is not null))
 $$;
 comment on function private.vecinos_sigue_igual(bigint) is
 'Vecinos distintos que dijeron que el reporte sigue igual, sin límite de tiempo.';
+
+/** Sin sesión, la verificación vigente que el dispositivo hizo con una cuenta solo se deshace ingresando. */
+create function private.deshacible_sigue_igual(p_reporte_id bigint, p_usuario_id uuid, p_dispositivo text)
+returns boolean language sql stable security definer set search_path = '' as $$
+  select p_usuario_id is not null or not exists (
+    select 1 from public.verificaciones_sigue_igual v
+    where v.reporte_id = p_reporte_id and v.dispositivo = p_dispositivo and v.usuario_id is not null
+      and v.created_at > clock_timestamp() - interval '7 days')
+$$;
+comment on function private.deshacible_sigue_igual(bigint, uuid, text) is
+'Indica si quien mira puede deshacer su verificación vigente sin ingresar.';
 
 /**
  * Bloquea el reporte contra un cierre simultáneo y serializa los toques del mismo dispositivo y
@@ -76,12 +95,12 @@ comment on function private.preparar_sigue_igual(bigint, uuid, text) is
 
 /**
  * Registra que el reporte sigue igual. Dentro de los 7 días es idempotente: devuelve
- * `registrada = false` y no inserta ni da puntos. Con cuenta, lo que el mismo dispositivo haya
- * verificado sin ella pasa a la cuenta, para no contar dos veces al mismo vecino. Sin cuenta
- * falla con PSI03 si su red ya registró 30 verificaciones en una hora.
+ * `registrada = false` y no inserta ni da puntos. Para no contar dos veces al mismo vecino, lo que
+ * el dispositivo haya verificado sin cuenta pasa a ella, y sin sesión vale también lo que el
+ * dispositivo verificó con una cuenta (`deshacible = false`: hay que ingresar). Sin cuenta falla con PSI03 si su red ya registró 30 verificaciones en una hora.
  */
 create function public.registrar_sigue_igual(p_reporte_id bigint, p_usuario_id uuid, p_dispositivo text, p_red text)
-returns table (registrada boolean, vecinos integer, disponible_desde timestamptz, puntos integer)
+returns table (registrada boolean, vecinos integer, disponible_desde timestamptz, puntos integer, deshacible boolean)
 language plpgsql security definer set search_path = '' as $$
 declare v_ultima timestamptz; v_registrada boolean := false; v_puntos smallint := 0;
 begin
@@ -89,8 +108,8 @@ begin
   update public.verificaciones_sigue_igual v set red = null
     where v.red is not null and v.created_at < clock_timestamp() - interval '1 day';
   if p_usuario_id is not null and p_dispositivo is not null then
-    update public.verificaciones_sigue_igual v set usuario_id = p_usuario_id, dispositivo = null, red = null
-      where v.reporte_id = p_reporte_id and v.dispositivo = p_dispositivo;
+    update public.verificaciones_sigue_igual v set usuario_id = p_usuario_id, red = null
+      where v.reporte_id = p_reporte_id and v.dispositivo = p_dispositivo and v.usuario_id is null;
   end if;
 
   select max(v.created_at) into v_ultima from public.verificaciones_sigue_igual v
@@ -110,7 +129,7 @@ begin
       v_puntos := 1;
     end if;
     insert into public.verificaciones_sigue_igual as v (reporte_id, usuario_id, dispositivo, red, puntos)
-      values (p_reporte_id, p_usuario_id, case when p_usuario_id is null then p_dispositivo end,
+      values (p_reporte_id, p_usuario_id, p_dispositivo,
         case when p_usuario_id is null then p_red end, v_puntos)
       returning v.created_at into v_ultima;
     if v_puntos > 0 then
@@ -118,13 +137,17 @@ begin
     end if;
     v_registrada := true;
   end if;
-  return query select v_registrada, private.vecinos_sigue_igual(p_reporte_id), v_ultima + interval '7 days', v_puntos::integer;
+  return query select v_registrada, private.vecinos_sigue_igual(p_reporte_id), v_ultima + interval '7 days', v_puntos::integer,
+    private.deshacible_sigue_igual(p_reporte_id, p_usuario_id, p_dispositivo);
 end;
 $$;
 comment on function public.registrar_sigue_igual(bigint, uuid, text, text) is
 'Registra «Sigue igual» una vez por persona o dispositivo y reporte cada 7 días, con 1 punto para cuentas en reportes ajenos.';
 
-/** Quita la verificación vigente (menos de 7 días) propia y sus puntos; las anteriores quedan. */
+/**
+ * Quita la verificación vigente (menos de 7 días) propia y sus puntos; las anteriores quedan. Sin
+ * sesión no toca lo que el dispositivo verificó con una cuenta.
+ */
 create function public.deshacer_sigue_igual(p_reporte_id bigint, p_usuario_id uuid, p_dispositivo text)
 returns table (deshecha boolean, vecinos integer)
 language plpgsql security definer set search_path = '' as $$
@@ -133,7 +156,8 @@ begin
   perform private.preparar_sigue_igual(p_reporte_id, p_usuario_id, p_dispositivo);
   with borradas as (
     delete from public.verificaciones_sigue_igual v
-    where v.reporte_id = p_reporte_id and (v.usuario_id = p_usuario_id or v.dispositivo = p_dispositivo)
+    where v.reporte_id = p_reporte_id
+      and (v.usuario_id = p_usuario_id or (v.usuario_id is null and v.dispositivo = p_dispositivo))
       and v.created_at > clock_timestamp() - interval '7 days'
     returning v.puntos
   )
@@ -152,7 +176,7 @@ comment on function public.deshacer_sigue_igual(bigint, uuid, text) is
  * dispositivo (`null` si puede hacerlo ya).
  */
 create function public.estado_sigue_igual(p_reportes bigint[], p_usuario_id uuid, p_dispositivo text)
-returns table (reporte_id bigint, vecinos integer, disponible_desde timestamptz)
+returns table (reporte_id bigint, vecinos integer, disponible_desde timestamptz, deshacible boolean)
 language plpgsql stable security definer set search_path = '' as $$
 begin
   if coalesce(cardinality(p_reportes), 0) > 100 then
@@ -161,8 +185,11 @@ begin
   return query
   select r.id, private.vecinos_sigue_igual(r.id),
     (select max(v.created_at) + interval '7 days' from public.verificaciones_sigue_igual v
-      where v.reporte_id = r.id and (v.usuario_id = p_usuario_id or v.dispositivo = p_dispositivo)
-        and v.created_at > clock_timestamp() - interval '7 days')
+      where v.reporte_id = r.id
+        and case when p_usuario_id is null then v.dispositivo = p_dispositivo
+          else v.usuario_id = p_usuario_id or (v.usuario_id is null and v.dispositivo = p_dispositivo) end
+        and v.created_at > clock_timestamp() - interval '7 days'),
+    private.deshacible_sigue_igual(r.id, p_usuario_id, p_dispositivo)
   from public.reportes r
   where r.id = any(p_reportes) and r.deleted_at is null;
 end;
@@ -170,7 +197,7 @@ $$;
 comment on function public.estado_sigue_igual(bigint[], uuid, text) is
 'Vecinos que dijeron que cada reporte sigue igual y disponibilidad de la cuenta o el dispositivo.';
 
-revoke all on function private.vecinos_sigue_igual(bigint), private.preparar_sigue_igual(bigint, uuid, text),
+revoke all on function private.vecinos_sigue_igual(bigint), private.deshacible_sigue_igual(bigint, uuid, text), private.preparar_sigue_igual(bigint, uuid, text),
   public.registrar_sigue_igual(bigint, uuid, text, text), public.deshacer_sigue_igual(bigint, uuid, text),
   public.estado_sigue_igual(bigint[], uuid, text)
   from public, anon, authenticated, service_role;
