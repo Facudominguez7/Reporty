@@ -35,6 +35,15 @@ describe("TarjetaMapa de un reporte", () => {
     expect(html).toContain('aria-label="Cerrar reporte"')
   })
 
+  it("no repite en una etiqueta el tipo de problema que ya dice el título", () => {
+    for (const category of ["Bache", "Alumbrado", "Otros"]) {
+      const html = deReporte({ title: "Pozo profundo", category })
+      expect(html).not.toContain(`>${category}<`)
+      expect(html).toContain("Pendiente")
+      expect(html).toContain("Alta")
+    }
+  })
+
   it("sin foto empieza en el título y sin barrio muestra la ubicación", () => {
     const html = deReporte({ image: undefined, barrio: null })
     expect(html).not.toContain("<img")
