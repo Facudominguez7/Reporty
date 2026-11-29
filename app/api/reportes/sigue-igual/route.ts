@@ -1,12 +1,13 @@
 /**
  * GET /api/reportes/sigue-igual?ids=1,2,3: cuántos vecinos dicen que cada reporte sigue igual y
  * qué puede hacer la persona (#285). Lo piden las tarjetas del listado y el popup del mapa, que
- * salen de respuestas compartidas. Depende de la sesión, así que no se cachea. Nunca escribe.
+ * salen de respuestas compartidas. Depende de la sesión y del dispositivo, así que no se cachea. Nunca escribe.
  */
 import { NextRequest, NextResponse } from "next/server"
 
 import { obtenerUsuarioDeLectura } from "@/lib/auth/usuario-de-lectura"
 import { getUserRoleContext } from "@/lib/authz/roles"
+import { leerDispositivo } from "@/lib/reportes/dispositivo.server"
 import { MAXIMO_REPORTES_SIGUE_IGUAL } from "@/lib/reportes/sigue-igual"
 import { leerSigueIgual, participacionSigueIgual } from "@/lib/use-cases/reportes/sigue-igual.server"
 import { createAdminClient } from "@/utils/supabase/admin"
@@ -34,7 +35,7 @@ export async function GET(request: NextRequest) {
     const supabase = await createClient()
     const usuario = await obtenerUsuarioDeLectura(supabase)
     const [reportes, rol] = await Promise.all([
-      leerSigueIgual(createAdminClient(), ids, usuario?.id ?? null),
+      leerSigueIgual(createAdminClient(), ids, { usuarioId: usuario?.id ?? null, dispositivo: leerDispositivo(request.cookies) }),
       usuario ? getUserRoleContext(supabase, usuario.id) : null,
     ])
     return NextResponse.json(

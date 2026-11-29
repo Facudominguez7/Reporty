@@ -21,11 +21,11 @@ describe("GET /api/reportes/sigue-igual", () => {
     mocks.rpc.mockResolvedValue({ data: [{ reporte_id: 7, vecinos: 4, disponible_desde: null }], error: null })
   })
 
-  it("devuelve el conteo a un visitante y le pide ingresar, sin caché", async () => {
+  it("devuelve el conteo a un visitante, sin caché", async () => {
     const respuesta = await pedir("7,7,8")
     expect(await respuesta.json()).toEqual({ participacion: "ingresar", reportes: { 7: { vecinos: 4, disponibleDesde: null } } })
     expect(respuesta.headers.get("Cache-Control")).toBe("private, no-store")
-    expect(mocks.rpc).toHaveBeenCalledWith("estado_sigue_igual", { p_reportes: [7, 8], p_usuario_id: null })
+    expect(mocks.rpc).toHaveBeenCalledWith("estado_sigue_igual", { p_reportes: [7, 8], p_usuario_id: null, p_dispositivo: null })
   })
 
   it.each([
@@ -37,7 +37,18 @@ describe("GET /api/reportes/sigue-igual", () => {
     mocks.usuario.mockResolvedValue(usuario)
     mocks.rol.mockResolvedValue({ data: { roleId }, error: null })
     expect((await (await pedir("7")).json()).participacion).toBe(participacion)
-    expect(mocks.rpc).toHaveBeenCalledWith("estado_sigue_igual", { p_reportes: [7], p_usuario_id: "u" })
+    expect(mocks.rpc).toHaveBeenCalledWith("estado_sigue_igual", { p_reportes: [7], p_usuario_id: "u", p_dispositivo: null })
+  })
+
+  it("reconoce al dispositivo sin crear uno", async () => {
+    const respuesta = await GET(new NextRequest("https://reporty.test/api/reportes/sigue-igual?ids=7", {
+      headers: { cookie: "reporty_dispositivo=3f2b8c1e-5d4a-4e6f-8a9b-0c1d2e3f4a5b" },
+    }))
+    expect(mocks.rpc).toHaveBeenCalledWith("estado_sigue_igual", {
+      p_reportes: [7], p_usuario_id: null, p_dispositivo: expect.stringMatching(/^[0-9a-f]{64}$/),
+    })
+    expect(respuesta.headers.get("set-cookie")).toBeNull()
+    expect((await pedir("7")).headers.get("set-cookie")).toBeNull()
   })
 
   it.each(["", "0", "a", "1,,2", "-3", "1.5", Array.from({ length: 101 }, (_, i) => i + 1).join(",")])("rechaza ids inválidos: %s", async (ids) => {

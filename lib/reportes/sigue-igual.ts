@@ -6,13 +6,17 @@ import { REPORT_STATE_IDS } from "@/lib/authz/catalog"
 import { formatearFechaArgentina } from "@/lib/fechas/fecha-base"
 
 /**
- * Qué puede hacer quien mira: verificar, ingresar primero, confirmar su correo o nada (el
- * operador cierra por su cuenta).
+ * Qué puede hacer quien mira. «Sigue igual» no pide cuenta; «Está reparado» sí: «si» puede las
+ * dos, «ingresar» y «confirmar» necesitan cuenta o correo confirmado para la segunda, y «no» (el
+ * operador, que cierra por su cuenta) ninguna.
  */
 export type ParticipacionSigueIgual = "si" | "ingresar" | "confirmar" | "no"
 
 /** Conteo de un reporte y desde cuándo puede volver a verificarlo la persona (`null` = ya). */
 export type ConteoSigueIgual = { vecinos: number; disponibleDesde: string | null }
+
+/** Conteo después de verificar o deshacer, con los puntos que ganó la cuenta. */
+export type VerificacionGuardada = ConteoSigueIgual & { puntos: number }
 
 /** Estado completo que necesitan los botones. */
 export type EstadoSigueIgual = ConteoSigueIgual & { participacion: ParticipacionSigueIgual }

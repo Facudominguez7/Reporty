@@ -1,3 +1,4 @@
+import { cookies } from "next/headers";
 import type { Metadata } from "next";
 import { unstable_rethrow } from "next/navigation";
 
@@ -19,6 +20,7 @@ import { cuadrillasHabilitadas } from "@/lib/features";
 import { estadoFotografias, tieneRevisionRechazoPendiente } from "@/lib/moderation/estado-publico.server";
 import { obtenerSeccionReparacion } from "@/lib/use-cases/reportes/evidencia-reparacion-detalle.server";
 import { obtenerGestionOperativaDetalle } from "@/lib/use-cases/cuadrillas/detalle-operativo";
+import { leerDispositivo } from "@/lib/reportes/dispositivo.server";
 import { leerSigueIgual, participacionSigueIgual } from "@/lib/use-cases/reportes/sigue-igual.server";
 import { aceptaSigueIgual, type EstadoSigueIgual } from "@/lib/reportes/sigue-igual";
 import { createAdminClient } from "@/utils/supabase/admin";
@@ -53,7 +55,10 @@ async function cargarSigueIgual(
   rolId: number | null,
 ): Promise<EstadoSigueIgual | null> {
   try {
-    const conteo = (await leerSigueIgual(createAdminClient(), [reporteId], usuario?.id ?? null))[reporteId];
+    const conteo = (await leerSigueIgual(createAdminClient(), [reporteId], {
+      usuarioId: usuario?.id ?? null,
+      dispositivo: leerDispositivo(await cookies()),
+    }))[reporteId];
     return conteo ? { ...conteo, participacion: participacionSigueIgual(usuario, rolId) } : null;
   } catch (error) {
     console.error("Error al cargar las verificaciones del reporte:", error);

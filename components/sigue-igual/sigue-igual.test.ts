@@ -11,7 +11,7 @@ import { ReportCompactCard } from "@/components/report-compact-card"
 import type { EstadoSigueIgual } from "@/lib/reportes/sigue-igual"
 import { BotonesFilaSigueIgual } from "./fila-sigue-igual"
 import { huecoSigueIgual } from "./popup-sigue-igual"
-import { HojaSigueIgual, TarjetaSigueIgual } from "./tarjeta-sigue-igual"
+import { enlaceReparadoSinCuenta, HojaSigueIgual, TarjetaSigueIgual } from "./tarjeta-sigue-igual"
 import type { ControlSigueIgual } from "./use-sigue-igual"
 
 /** Control de prueba con el estado indicado. */
@@ -19,12 +19,12 @@ const control = (estado: Partial<EstadoSigueIgual> | null, recienVerificado = fa
   estado: estado && { vecinos: 4, disponibleDesde: null, participacion: "si", ...estado },
   recienVerificado, guardando: false, verificar: vi.fn(), deshacer: vi.fn(),
 })
-const tarjeta = (c: ControlSigueIgual, onReparado: (() => void) | null = () => {}) =>
-  renderToStaticMarkup(createElement(TarjetaSigueIgual, { reporteId: 7, control: c, onReparado }))
+const tarjeta = (c: ControlSigueIgual, onReparado: (() => void) | null = () => {}, hrefReparado: string | null = null) =>
+  renderToStaticMarkup(createElement(TarjetaSigueIgual, { hrefReparado, control: c, onReparado }))
 const fila = (c: ControlSigueIgual, hrefReparado: string | null = "/reportes/7?accion=reparado") =>
   renderToStaticMarkup(createElement(BotonesFilaSigueIgual, { control: c, hrefReparado }))
-const hoja = (c: ControlSigueIgual, onReparado: (() => void) | null = () => {}) =>
-  renderToStaticMarkup(createElement(HojaSigueIgual, { reporteId: 7, titulo: "Bache", control: c, onReparado, onCerrar: vi.fn() }))
+const hoja = (c: ControlSigueIgual, onReparado: (() => void) | null = () => {}, hrefReparado: string | null = null) =>
+  renderToStaticMarkup(createElement(HojaSigueIgual, { hrefReparado, titulo: "Bache", control: c, onReparado, onCerrar: vi.fn() }))
 
 const hasta = "2026-12-06T12:00:00Z"
 
@@ -46,10 +46,28 @@ describe("tarjeta de la ficha", () => {
     expect(html).toContain("Deshacer")
   })
 
-  it("sin cuenta ofrece ingresar y volver a la acción", () => {
-    const html = tarjeta(control({ participacion: "ingresar" }))
-    expect(html).toContain('href="/auth?next=%2Freportes%2F7%3Faccion%3Dverificar"')
-    expect(html).not.toContain("<button")
+  it("sin cuenta puede decir que sigue igual y solo «Está reparado» pide ingresar", () => {
+    const visitante = control({ participacion: "ingresar" })
+    const href = enlaceReparadoSinCuenta(7, visitante.estado, true)
+    expect(href).toBe("/auth?next=%2Freportes%2F7%3Faccion%3Dreparado")
+    const html = tarjeta(visitante, null, href)
+    expect(html.match(/<button/g)).toHaveLength(1)
+    expect(html).toContain("Sigue igual")
+    expect(html).toContain(`href="${href}"`)
+    expect(hoja(visitante, null, href)).toContain(`href="${href}"`)
+  })
+
+  it("no ofrece ingresar para reparar si no acepta fotos o ya tiene cuenta", () => {
+    expect(enlaceReparadoSinCuenta(7, control({ participacion: "ingresar" }).estado, false)).toBeNull()
+    expect(enlaceReparadoSinCuenta(7, control({ participacion: "si" }).estado, true)).toBeNull()
+    expect(enlaceReparadoSinCuenta(7, null, true)).toBeNull()
+  })
+
+  it("con el correo sin confirmar solo puede decir que sigue igual", () => {
+    const html = tarjeta(control({ participacion: "confirmar" }), null)
+    expect(html).toContain("Sigue igual")
+    expect(html).not.toContain("Está reparado")
+    expect(fila(control({ participacion: "confirmar" }))).not.toContain("Está reparado")
   })
 
   it("el operador solo ve el conteo y un reporte sin foto posible no ofrece «Está reparado»", () => {
@@ -88,10 +106,11 @@ describe("hoja desde una notificación", () => {
     for (const texto of ["Bache", "Sigue igual", "Está reparado", "No estoy cerca"]) expect(html).toContain(texto)
   })
 
-  it("verificado solo deja ver el reporte; sin cuenta pide ingresar", () => {
+  it("verificado solo deja ver el reporte; sin cuenta también se verifica", () => {
     expect(hoja(control({ vecinos: 5, disponibleDesde: hasta }, true))).toContain("Gracias por verificarlo. 5 vecinos dicen que sigue igual")
     expect(hoja(control({ disponibleDesde: hasta }))).toContain("Ver el reporte")
-    expect(hoja(control({ participacion: "ingresar" }))).toContain("Ingresar")
+    expect(hoja(control({ participacion: "ingresar" }), null)).toContain(">Sigue igual<")
+    expect(hoja(control({ participacion: "no" }), null)).not.toContain("Sigue igual")
   })
 })
 

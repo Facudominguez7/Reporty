@@ -90,7 +90,7 @@ import { calcularSenalNoExiste } from "@/lib/reportes/senal-no-existe";
 import { ContenidoUbicacion, FranjaUbicacion } from "@/components/report-detail/ubicacion-reporte";
 import { urlMapaConFoco } from "@/lib/map/foco-reporte";
 import type { SeccionReparacionVista } from "@/lib/use-cases/reportes/evidencia-reparacion-detalle.server";
-import { HojaSigueIgual, TarjetaSigueIgual } from "@/components/sigue-igual/tarjeta-sigue-igual";
+import { enlaceReparadoSinCuenta, HojaSigueIgual, TarjetaSigueIgual } from "@/components/sigue-igual/tarjeta-sigue-igual";
 import { useSigueIgual } from "@/components/sigue-igual/use-sigue-igual";
 import { leerAccionRapida, type EstadoSigueIgual } from "@/lib/reportes/sigue-igual";
 import { AdminInlineField, AdminReportEditActions, AdminReportPhotoControls, type AdminReportPhotoDraft } from "./admin-report-editor";
@@ -230,7 +230,7 @@ type HojaFicha = ClaveAccionFlotante | "contactos" | "ubicacion" | "verificar";
 
 /**
  * Hoja que abre un enlace con `?accion=` (tarjetas, mapa y notificaciones). Quien no puede
- * informar la reparación ve la de verificación, que lo invita a ingresar.
+ * informar la reparación ve la de verificación, que le ofrece ingresar para hacerlo.
  */
 function hojaInicial(
   accion: ReturnType<typeof leerAccionRapida>,
@@ -301,6 +301,9 @@ export function ReporteDetalleClient({
     setEstadoSigueIgual(sigueIgual);
   }
   const controlSigueIgual = useSigueIgual(reporte?.id ?? 0, estadoSigueIgual, setEstadoSigueIgual);
+  const hrefReparadoSinCuenta = reporte
+    ? enlaceReparadoSinCuenta(reporte.id, estadoSigueIgual, reporte.estado_id === REPORT_STATE_IDS.PENDIENTE)
+    : null;
   // El menú flotante lo controla la ficha para poder cerrarlo antes de abrir una hoja.
   const [menuFlotanteAbierto, setMenuFlotanteAbierto] = useState(false);
   // Botón que abrió la hoja: recibe el foco cuando el Drawer se cierra.
@@ -818,7 +821,7 @@ export function ReporteDetalleClient({
           />
           {estadoSigueIgual && !evidenciaReparacion?.evidencia ? (
             <TarjetaSigueIgual
-              reporteId={reporte.id}
+              hrefReparado={hrefReparadoSinCuenta}
               control={controlSigueIgual}
               onReparado={evidenciaReparacion?.puedeInformar ? (disparador) => abrirHoja("reparacion", disparador) : null}
             />
@@ -1451,7 +1454,7 @@ export function ReporteDetalleClient({
         etiquetaCerrar="Cerrar la hoja de verificación"
       >
         <HojaSigueIgual
-          reporteId={reporte.id}
+          hrefReparado={hrefReparadoSinCuenta}
           titulo={reporte.titulo}
           control={controlSigueIgual}
           onReparado={evidenciaReparacion?.puedeInformar ? () => abrirHoja("reparacion", null) : null}

@@ -28,6 +28,7 @@ vi.mock("@/lib/moderation/estado-publico.server", () => ({
 vi.mock("@/utils/supabase/server", () => ({
   createClient: async () => ({ auth: { getUser: mocks.getUser, getClaims: mocks.getClaims } }),
 }))
+vi.mock("next/headers", () => ({ cookies: async () => ({ get: () => undefined }) }))
 vi.mock("@/utils/supabase/admin", () => ({ createAdminClient: () => ({}) }))
 vi.mock("@/lib/use-cases/reportes", async (importOriginal) => ({
   ...(await importOriginal<typeof import("@/lib/use-cases/reportes")>()),

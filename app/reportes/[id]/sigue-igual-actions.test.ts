@@ -1,6 +1,13 @@
 import { beforeEach, describe, expect, it, vi } from "vitest"
 
-const mocks = vi.hoisted(() => ({ getUser: vi.fn(), rol: vi.fn(), single: vi.fn(), rpc: vi.fn() }))
+const mocks = vi.hoisted(() => ({ getUser: vi.fn(), rol: vi.fn(), single: vi.fn(), rpc: vi.fn(), cookies: new Map<string, string>() }))
+vi.mock("next/headers", () => ({
+  headers: async () => new Headers({ "cf-connecting-ip": "1.1.1.1" }),
+  cookies: async () => ({
+    get: (nombre: string) => (mocks.cookies.has(nombre) ? { value: mocks.cookies.get(nombre) } : undefined),
+    set: (nombre: string, valor: string) => mocks.cookies.set(nombre, valor),
+  }),
+}))
 vi.mock("@/utils/supabase/server", () => ({ createClient: async () => ({ auth: { getUser: mocks.getUser } }) }))
 vi.mock("@/utils/supabase/admin", () => ({ createAdminClient: () => ({ rpc: mocks.rpc }) }))
 vi.mock("@/lib/authz/roles", async (original) => ({
@@ -14,31 +21,48 @@ const cuenta = { id: "u", is_anonymous: false, email_confirmed_at: "2026-11-01T0
 describe("acciones «Sigue igual»", () => {
   beforeEach(() => {
     vi.clearAllMocks()
+    mocks.cookies.clear()
     mocks.getUser.mockResolvedValue({ data: { user: cuenta } })
     mocks.rol.mockResolvedValue({ data: { roleId: 2 }, error: null })
     mocks.rpc.mockReturnValue({ single: mocks.single })
-    mocks.single.mockResolvedValue({ data: { vecinos: 5, disponible_desde: "2026-12-06T12:00:00Z" }, error: null })
+    mocks.single.mockResolvedValue({ data: { vecinos: 5, disponible_desde: "2026-12-06T12:00:00Z", puntos: 1 }, error: null })
   })
 
-  it("registra y deshace con la persona de la sesión", async () => {
-    expect(await registrarSigueIgualAction(7)).toEqual({ success: true, data: { vecinos: 5, disponibleDesde: "2026-12-06T12:00:00Z" } })
-    expect(mocks.rpc).toHaveBeenCalledWith("registrar_sigue_igual", { p_reporte_id: 7, p_usuario_id: "u" })
-    expect(await deshacerSigueIgualAction(7)).toEqual({ success: true, data: { vecinos: 5, disponibleDesde: null } })
-    expect(mocks.rpc).toHaveBeenLastCalledWith("deshacer_sigue_igual", { p_reporte_id: 7, p_usuario_id: "u" })
+  it("con cuenta registra y deshace con la sesión, e informa el punto", async () => {
+    expect(await registrarSigueIgualAction(7)).toEqual({ success: true, data: { vecinos: 5, disponibleDesde: "2026-12-06T12:00:00Z", puntos: 1 } })
+    expect(mocks.rpc).toHaveBeenCalledWith("registrar_sigue_igual", {
+      p_reporte_id: 7, p_usuario_id: "u", p_dispositivo: null, p_red: expect.stringMatching(/^[0-9a-f]{64}$/),
+    })
+    expect(await deshacerSigueIgualAction(7)).toEqual({ success: true, data: { vecinos: 5, disponibleDesde: null, puntos: 0 } })
+    expect(mocks.rpc).toHaveBeenLastCalledWith("deshacer_sigue_igual", { p_reporte_id: 7, p_usuario_id: "u", p_dispositivo: null })
+    expect(mocks.cookies.size).toBe(0)
   })
 
   it.each([
     ["sin sesión", null, 2],
     ["invitado", { ...cuenta, is_anonymous: true }, 5],
     ["correo sin confirmar", { ...cuenta, email_confirmed_at: undefined }, 2],
-    ["operador", cuenta, 4],
-  ])("rechaza %s sin escribir", async (_caso, user, roleId) => {
+  ])("%s verifica y deshace con su dispositivo, nunca como cuenta", async (_caso, user, roleId) => {
     mocks.getUser.mockResolvedValue({ data: { user } })
     mocks.rol.mockResolvedValue({ data: { roleId }, error: null })
-    for (const accion of [registrarSigueIgualAction, deshacerSigueIgualAction]) {
-      expect((await accion(7)).success).toBe(false)
-    }
+    expect((await registrarSigueIgualAction(7)).success).toBe(true)
+    const { p_usuario_id, p_dispositivo } = mocks.rpc.mock.calls[0][1]
+    expect(p_usuario_id).toBeNull()
+    expect(p_dispositivo).toMatch(/^[0-9a-f]{64}$/)
+    expect([...mocks.cookies.values()]).not.toContain(p_dispositivo)
+    await deshacerSigueIgualAction(7)
+    expect(mocks.rpc).toHaveBeenLastCalledWith("deshacer_sigue_igual", { p_reporte_id: 7, p_usuario_id: null, p_dispositivo })
+  })
+
+  it("el operador no verifica", async () => {
+    mocks.rol.mockResolvedValue({ data: { roleId: 4 }, error: null })
+    for (const accion of [registrarSigueIgualAction, deshacerSigueIgualAction]) expect((await accion(7)).success).toBe(false)
     expect(mocks.rpc).not.toHaveBeenCalled()
+  })
+
+  it("explica el tope por red", async () => {
+    mocks.single.mockResolvedValue({ data: null, error: { code: "PSI03", message: "x" } })
+    expect(await registrarSigueIgualAction(7)).toEqual({ success: false, error: "Hubo demasiadas verificaciones desde tu red. Probá de nuevo más tarde." })
   })
 
   it("rechaza si no se pudo leer el rol", async () => {

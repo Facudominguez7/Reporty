@@ -5,7 +5,7 @@ import { toast } from "sonner"
 
 import { deshacerSigueIgualAction, registrarSigueIgualAction } from "@/app/reportes/[id]/sigue-igual-actions"
 import { leerEstadoSigueIgual } from "@/lib/reportes/sigue-igual-cliente"
-import { enlaceAccionRapida, enlaceIngresar, type EstadoSigueIgual } from "@/lib/reportes/sigue-igual"
+import type { EstadoSigueIgual } from "@/lib/reportes/sigue-igual"
 
 /** Control de «Sigue igual» de un reporte, para la tarjeta, la fila y la hoja. */
 export type ControlSigueIgual = {
@@ -24,13 +24,11 @@ export type ControlSigueIgual = {
  * @param reporteId - Reporte.
  * @param estado - Estado actual, o `null` si todavía no se leyó o no se pudo leer.
  * @param cambiarEstado - Guarda el estado nuevo después de una acción exitosa.
- * @param returnTo - Listado al que vuelve la ficha si primero hay que ingresar.
  */
 export function useSigueIgual(
   reporteId: number,
   estado: EstadoSigueIgual | null,
   cambiarEstado: (estado: EstadoSigueIgual) => void,
-  returnTo?: string,
 ): ControlSigueIgual {
   const [guardando, setGuardando] = useState(false)
   const [recienVerificado, setRecienVerificado] = useState(false)
@@ -45,8 +43,12 @@ export function useSigueIgual(
         toast.error(resultado.error)
         return
       }
-      cambiarEstado({ ...resultado.data, participacion: "si" })
+      const { puntos, ...conteo } = resultado.data
+      // Verificar no cambia lo que puede hacer la persona; si no se había leído, se lee ahora.
+      const participacion = (estado ?? (await leerEstadoSigueIgual(reporteId)))?.participacion ?? "ingresar"
+      cambiarEstado({ ...conteo, participacion })
       setRecienVerificado(verificado)
+      if (puntos > 0) toast.success(`¡Gracias por verificarlo! +${puntos} ${puntos === 1 ? "punto" : "puntos"}`)
     } catch (error) {
       console.error("Error en «Sigue igual»:", error)
       toast.error("No pudimos guardar tu verificación. Probá de nuevo.")
@@ -59,15 +61,7 @@ export function useSigueIgual(
     estado,
     recienVerificado,
     guardando,
-    verificar: async () => {
-      // Si la lectura todavía no llegó o falló, se pide de nuevo para saber si hay que ingresar.
-      const actual = estado ?? (await leerEstadoSigueIgual(reporteId))
-      if (actual?.participacion === "ingresar") {
-        window.location.assign(enlaceIngresar(enlaceAccionRapida(reporteId, "verificar", returnTo)))
-        return
-      }
-      await ejecutar(registrarSigueIgualAction, true)
-    },
+    verificar: () => ejecutar(registrarSigueIgualAction, true),
     deshacer: () => ejecutar(deshacerSigueIgualAction, false),
   }
 }

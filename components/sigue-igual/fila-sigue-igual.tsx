@@ -46,12 +46,12 @@ export function BotonesFilaSigueIgual({ control, hrefReparado }: BotonesSigueIgu
             Deshacer
           </Button>
         </div>
-      ) : estado?.participacion === "no" || estado?.participacion === "confirmar" ? null : (
+      ) : estado?.participacion === "no" ? null : (
         <div className="flex gap-2">
           <Button type="button" variant="outline" className="min-h-11 min-w-0 flex-1 px-2" aria-disabled={control.guardando} onClick={() => void conFoco(control.verificar)}>
             Sigue igual
           </Button>
-          {hrefReparado && (
+          {hrefReparado && estado?.participacion !== "confirmar" && (
             <Button asChild variant="outline" className="min-h-11 min-w-0 flex-1 border-primary px-2 !text-primary">
               <a href={estado?.participacion === "ingresar" ? enlaceIngresar(hrefReparado) : hrefReparado}>Está reparado</a>
             </Button>
@@ -80,7 +80,7 @@ export function FilaSigueIgual({
   returnTo?: string
 }) {
   const [estado, setEstado] = useState<EstadoSigueIgual | null>(null)
-  const control = useSigueIgual(reporteId, estado, setEstado, returnTo)
+  const control = useSigueIgual(reporteId, estado, setEstado)
 
   useEffect(() => {
     let vigente = true
