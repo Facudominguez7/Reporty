@@ -92,7 +92,7 @@ import { urlMapaConFoco } from "@/lib/map/foco-reporte";
 import type { SeccionReparacionVista } from "@/lib/use-cases/reportes/evidencia-reparacion-detalle.server";
 import { enlaceReparadoSinCuenta, HojaSigueIgual, TarjetaSigueIgual } from "@/components/sigue-igual/tarjeta-sigue-igual";
 import { useSigueIgual } from "@/components/sigue-igual/use-sigue-igual";
-import { leerAccionRapida, type EstadoSigueIgual } from "@/lib/reportes/sigue-igual";
+import { avisaReparadoSinFoto, leerAccionRapida, type EstadoSigueIgual } from "@/lib/reportes/sigue-igual";
 import { AdminInlineField, AdminReportEditActions, AdminReportPhotoControls, type AdminReportPhotoDraft } from "./admin-report-editor";
 import { ReportContactActions, CONTACT_DISCLAIMER } from "@/components/report-contact-actions";
 import { buildReportShareData, shareReport } from "@/lib/share/share-report";
@@ -304,6 +304,7 @@ export function ReporteDetalleClient({
   const hrefReparadoSinCuenta = reporte
     ? enlaceReparadoSinCuenta(reporte.id, estadoSigueIgual, reporte.estado_id === REPORT_STATE_IDS.PENDIENTE)
     : null;
+  const avisaReparado = avisaReparadoSinFoto(estadoSigueIgual, reporte?.estado_id === REPORT_STATE_IDS.PENDIENTE);
   // El menú flotante lo controla la ficha para poder cerrarlo antes de abrir una hoja.
   const [menuFlotanteAbierto, setMenuFlotanteAbierto] = useState(false);
   // Botón que abrió la hoja: recibe el foco cuando el Drawer se cierra.
@@ -822,6 +823,7 @@ export function ReporteDetalleClient({
           {estadoSigueIgual && !evidenciaReparacion?.evidencia ? (
             <TarjetaSigueIgual
               hrefReparado={hrefReparadoSinCuenta}
+              avisaReparado={avisaReparado}
               control={controlSigueIgual}
               onReparado={evidenciaReparacion?.puedeInformar ? (disparador) => abrirHoja("reparacion", disparador) : null}
             />
@@ -1455,6 +1457,7 @@ export function ReporteDetalleClient({
       >
         <HojaSigueIgual
           hrefReparado={hrefReparadoSinCuenta}
+          avisaReparado={avisaReparado}
           titulo={reporte.titulo}
           control={controlSigueIgual}
           onReparado={evidenciaReparacion?.puedeInformar ? () => abrirHoja("reparacion", null) : null}

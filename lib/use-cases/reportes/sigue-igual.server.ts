@@ -9,7 +9,7 @@ import type { PostgrestError, SupabaseClient } from "@supabase/supabase-js"
 
 import { canParticipateInCommunity, esRolOperador } from "@/lib/authz/roles"
 import type { UsuarioDeLectura } from "@/lib/auth/usuario-de-lectura"
-import type { ConteoSigueIgual, ParticipacionSigueIgual, VerificacionGuardada } from "@/lib/reportes/sigue-igual"
+import type { ConteoSigueIgual, OpinionSigueIgual, ParticipacionSigueIgual, VerificacionGuardada } from "@/lib/reportes/sigue-igual"
 
 import { mostrarParticipacionReparacion } from "./evidencia-reparacion"
 
@@ -24,7 +24,9 @@ export type ResultadoSigueIgual =
   | { success: false; error: string }
 
 /** Traduce los códigos propios de las RPC; cualquier otro error queda en el log. */
-function mensajeDeError(error: PostgrestError): string {
+function mensajeDeError(error: PostgrestError, opinion: OpinionSigueIgual = "igual"): string {
+  if (error.code === "PSI01" && opinion === "reparado") return "Este reporte no acepta avisos de reparación."
+  if (error.code === "PSI04") return "Con tu cuenta podés informar la reparación con una foto. Actualizá la página."
   if (error.code === "PSI01") return "Este reporte ya está cerrado o no está disponible."
   if (error.code === "PSI02") return MENSAJE_CUENTA_SIGUE_IGUAL
   if (error.code === "PSI03") return "Hubo demasiadas verificaciones desde tu red. Probá de nuevo más tarde."
@@ -32,19 +34,41 @@ function mensajeDeError(error: PostgrestError): string {
   return "No pudimos guardar tu verificación. Probá de nuevo."
 }
 
+/** Columnas con los conteos y la opinión vigente que devuelven las RPC. */
+type FilaConteo = {
+  vecinos: number
+  reparados: number
+  opinion: OpinionSigueIgual | null
+  disponible_desde: string | null
+  deshacible: boolean
+}
+
+/** Pasa una fila de las RPC a los nombres de la aplicación. */
+function conteoDe(fila: FilaConteo): ConteoSigueIgual {
+  return {
+    vecinos: fila.vecinos,
+    reparados: fila.reparados,
+    opinion: fila.opinion,
+    disponibleDesde: fila.disponible_desde,
+    deshacible: fila.deshacible,
+  }
+}
+
 /**
- * Registra que el reporte sigue igual. Repetirlo antes de 7 días no duplica.
+ * Registra lo que dice un vecino. Repetirlo antes de 7 días no duplica y decir lo otro lo cambia.
  *
  * @param servicio - Cliente de service_role.
  * @param reporteId - Reporte verificado.
  * @param vecino - Cuenta validada o dispositivo.
  * @param red - Hash de la red, para el tope contra abuso sin cuenta.
+ * @param opinion - «igual», o «reparado» como aviso sin foto (solo sin cuenta).
  */
 export async function registrarSigueIgualWorkflow(
   servicio: SupabaseClient,
   reporteId: number,
   vecino: VecinoSigueIgual,
   red: string,
+  opinion: OpinionSigueIgual,
 ): Promise<ResultadoSigueIgual> {
   const { data, error } = await servicio
     .rpc("registrar_sigue_igual", {
@@ -52,10 +76,11 @@ export async function registrarSigueIgualWorkflow(
       p_usuario_id: vecino.usuarioId,
       p_dispositivo: vecino.dispositivo,
       p_red: red,
+      p_opinion: opinion,
     })
-    .single<{ vecinos: number; disponible_desde: string; puntos: number; deshacible: boolean }>()
-  if (error) return { success: false, error: mensajeDeError(error) }
-  return { success: true, data: { vecinos: data.vecinos, disponibleDesde: data.disponible_desde, puntos: data.puntos, deshacible: data.deshacible } }
+    .single<FilaConteo & { puntos: number }>()
+  if (error) return { success: false, error: mensajeDeError(error, opinion) }
+  return { success: true, data: { ...conteoDe(data), puntos: data.puntos } }
 }
 
 /**
@@ -76,9 +101,9 @@ export async function deshacerSigueIgualWorkflow(
       p_usuario_id: vecino.usuarioId,
       p_dispositivo: vecino.dispositivo,
     })
-    .single<{ vecinos: number }>()
+    .single<{ vecinos: number; reparados: number }>()
   if (error) return { success: false, error: mensajeDeError(error) }
-  return { success: true, data: { vecinos: data.vecinos, disponibleDesde: null, puntos: 0, deshacible: true } }
+  return { success: true, data: { vecinos: data.vecinos, reparados: data.reparados, opinion: null, disponibleDesde: null, puntos: 0, deshacible: true } }
 }
 
 /**
@@ -99,10 +124,8 @@ export async function leerSigueIgual(
     p_dispositivo: vecino.dispositivo,
   })
   if (error) throw error
-  const filas = (data ?? []) as Array<{ reporte_id: number; vecinos: number; disponible_desde: string | null; deshacible: boolean }>
-  return Object.fromEntries(
-    filas.map((fila) => [fila.reporte_id, { vecinos: fila.vecinos, disponibleDesde: fila.disponible_desde, deshacible: fila.deshacible }]),
-  )
+  const filas = (data ?? []) as Array<FilaConteo & { reporte_id: number }>
+  return Object.fromEntries(filas.map((fila) => [fila.reporte_id, conteoDe(fila)]))
 }
 
 /**

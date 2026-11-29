@@ -6,17 +6,27 @@ import { REPORT_STATE_IDS } from "@/lib/authz/catalog"
 import { formatearFechaArgentina } from "@/lib/fechas/fecha-base"
 
 /**
- * Qué puede hacer quien mira. «Sigue igual» no pide cuenta; «Está reparado» sí: «si» puede las
- * dos, «ingresar» y «confirmar» necesitan cuenta o correo confirmado para la segunda, y «no» (el
- * operador, que cierra por su cuenta) ninguna.
+ * Qué puede hacer quien mira. «Sigue igual» no pide cuenta. «Está reparado» es una foto para «si»
+ * y un aviso de un toque para «ingresar» y «confirmar», que necesitan cuenta o correo confirmado
+ * para la foto. «no» (el operador, que cierra por su cuenta) no puede ninguna.
  */
 export type ParticipacionSigueIgual = "si" | "ingresar" | "confirmar" | "no"
 
+/** Lo que dice un vecino: cuenta la última de cada uno. «reparado» es el aviso sin foto. */
+export const OPINIONES_SIGUE_IGUAL = ["igual", "reparado"] as const
+export type OpinionSigueIgual = (typeof OPINIONES_SIGUE_IGUAL)[number]
+
 /**
- * Conteo de un reporte y desde cuándo puede volver a verificarlo la persona (`null` = ya).
+ * Conteos de un reporte, la opinión vigente de la persona y desde cuándo puede volver a verificarlo la persona (`null` = ya).
  * `deshacible` es falso si el dispositivo lo verificó con una cuenta y ahora no tiene sesión.
  */
-export type ConteoSigueIgual = { vecinos: number; disponibleDesde: string | null; deshacible: boolean }
+export type ConteoSigueIgual = {
+  vecinos: number
+  reparados: number
+  opinion: OpinionSigueIgual | null
+  disponibleDesde: string | null
+  deshacible: boolean
+}
 
 /** Conteo después de verificar o deshacer, con los puntos que ganó la cuenta. */
 export type VerificacionGuardada = ConteoSigueIgual & { puntos: number }
@@ -34,14 +44,38 @@ export type AccionRapida = "verificar" | "reparado"
 const ESTADOS_CERRADOS = ["reparado", "rechazado"]
 
 /**
- * Texto con la cantidad de vecinos que dicen que el problema sigue igual.
+ * Texto con cuántos vecinos dicen que el problema sigue igual y cuántos que está reparado.
  *
- * @param vecinos - Personas distintas que lo verificaron.
+ * @param conteo - Personas distintas según su última opinión.
  * @returns El texto en singular o plural, o el aviso de que nadie lo verificó.
  */
-export function textoVecinos(vecinos: number): string {
-  if (vecinos <= 0) return "Todavía nadie lo verificó"
-  return vecinos === 1 ? "1 vecino dice que sigue igual" : `${vecinos} vecinos dicen que sigue igual`
+export function textoVecinos({ vecinos, reparados }: Pick<ConteoSigueIgual, "vecinos" | "reparados">): string {
+  if (vecinos <= 0 && reparados <= 0) return "Todavía nadie lo verificó"
+  const dice = (cantidad: number) => (cantidad === 1 ? "dice" : "dicen")
+  const sujeto = (cantidad: number) => `${cantidad} ${cantidad === 1 ? "vecino" : "vecinos"} ${dice(cantidad)}`
+  if (vecinos <= 0) return `${sujeto(reparados)} que está reparado`
+  const igual = `${sujeto(vecinos)} que sigue igual`
+  return reparados > 0 ? `${igual} · ${reparados} ${dice(reparados)} que está reparado` : igual
+}
+
+/**
+ * Indica si «Está reparado» es un aviso de un toque: sin cuenta habilitada y en un reporte Pendiente.
+ *
+ * @param estado - Estado de la persona.
+ * @param aceptaReparacion - El reporte está Pendiente.
+ */
+export function avisaReparadoSinFoto(estado: EstadoSigueIgual | null, aceptaReparacion: boolean): boolean {
+  return aceptaReparacion && (estado?.participacion === "ingresar" || estado?.participacion === "confirmar")
+}
+
+/** Agradecimiento según lo que dijo la persona. */
+export function agradecimiento(opinion: OpinionSigueIgual | null): string {
+  return opinion === "reparado" ? "Gracias por avisar" : "Gracias por verificarlo"
+}
+
+/** Resumen de lo que ya dijo la persona, en sus próximas visitas. */
+export function textoYaOpino(opinion: OpinionSigueIgual | null): string {
+  return opinion === "reparado" ? "Ya avisaste que está reparado" : "Ya dijiste que sigue igual"
 }
 
 /**

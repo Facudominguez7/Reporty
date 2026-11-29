@@ -5,12 +5,12 @@ import { leerEstadoSigueIgual } from "./sigue-igual-cliente"
 afterEach(() => vi.unstubAllGlobals())
 
 it("junta las tarjetas en un solo pedido", async () => {
-  const pedir = vi.fn(async () => Response.json({ participacion: "si", reportes: { 1: { vecinos: 4, disponibleDesde: null, deshacible: true } } }))
+  const pedir = vi.fn(async () => Response.json({ participacion: "si", reportes: { 1: { vecinos: 4, reparados: 0, opinion: null, disponibleDesde: null, deshacible: true } } }))
   vi.stubGlobal("fetch", pedir)
   expect(await Promise.all([1, 2, 1].map(leerEstadoSigueIgual))).toEqual([
-    { vecinos: 4, disponibleDesde: null, deshacible: true, participacion: "si" },
+    { vecinos: 4, reparados: 0, opinion: null, disponibleDesde: null, deshacible: true, participacion: "si" },
     null,
-    { vecinos: 4, disponibleDesde: null, deshacible: true, participacion: "si" },
+    { vecinos: 4, reparados: 0, opinion: null, disponibleDesde: null, deshacible: true, participacion: "si" },
   ])
   expect(pedir).toHaveBeenCalledOnce()
   expect(pedir).toHaveBeenCalledWith("/api/reportes/sigue-igual?ids=1,2", { cache: "no-store" })

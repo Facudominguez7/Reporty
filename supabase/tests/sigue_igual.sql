@@ -36,12 +36,12 @@ create temp table puntos_antes as select id, puntos from public.profiles where i
 set local role service_role;
 
 select pg_temp.exigir((select registrada and vecinos = 1 and disponible_desde > now() + interval '6 days 23 hours'
-  from public.registrar_sigue_igual(-928501,'10000000-0000-0000-0000-000000028501',null,null)), 'la primera verificación se registra y cuenta un vecino');
+  from public.registrar_sigue_igual(-928501,'10000000-0000-0000-0000-000000028501',null,null,'igual')), 'la primera verificación se registra y cuenta un vecino');
 select pg_temp.exigir((select not registrada and vecinos = 1
-  from public.registrar_sigue_igual(-928501,'10000000-0000-0000-0000-000000028501',null,null)), 'repetir antes de 7 días no duplica');
+  from public.registrar_sigue_igual(-928501,'10000000-0000-0000-0000-000000028501',null,null,'igual')), 'repetir antes de 7 días no duplica');
 select pg_temp.exigir((select vecinos = 2
-  from public.registrar_sigue_igual(-928501,'10000000-0000-0000-0000-000000028502',null,null)), 'otra persona suma un vecino');
-select pg_temp.exigir((select registrada from public.registrar_sigue_igual(-928505,'10000000-0000-0000-0000-000000028502',null,null)),
+  from public.registrar_sigue_igual(-928501,'10000000-0000-0000-0000-000000028502',null,null,'igual')), 'otra persona suma un vecino');
+select pg_temp.exigir((select registrada from public.registrar_sigue_igual(-928505,'10000000-0000-0000-0000-000000028502',null,null,'igual')),
   'un reporte tomado por la Defensoría sigue abierto');
 
 -- Pasados los 7 días la misma persona puede volver a verificar: otra fila, el mismo vecino.
@@ -50,7 +50,7 @@ update public.verificaciones_sigue_igual set created_at = now() - interval '7 da
   where reporte_id = -928501 and usuario_id = '10000000-0000-0000-0000-000000028501';
 set local role service_role;
 select pg_temp.exigir((select registrada and vecinos = 2
-  from public.registrar_sigue_igual(-928501,'10000000-0000-0000-0000-000000028501',null,null)), 'a los 7 días puede repetir sin sumar otro vecino');
+  from public.registrar_sigue_igual(-928501,'10000000-0000-0000-0000-000000028501',null,null,'igual')), 'a los 7 días puede repetir sin sumar otro vecino');
 
 -- Deshacer quita solo la verificación vigente: la anterior sigue contando.
 select pg_temp.exigir((select deshecha and vecinos = 2
@@ -74,12 +74,12 @@ select pg_temp.exigir((select count(*) = 0 from public.estado_sigue_igual(array[
 select pg_temp.exigir((select vecinos = 0 from public.estado_sigue_igual(array[-928502]::bigint[],null,null)), 'sin verificaciones el conteo es 0');
 
 -- Reportes cerrados, eliminados o inexistentes.
-select pg_temp.exigir(pg_temp.rechaza(format('select public.%s(%s,%L,null%s)', f, r, '10000000-0000-0000-0000-000000028501', case f when 'registrar_sigue_igual' then ',null' else '' end),'PSI01'),
+select pg_temp.exigir(pg_temp.rechaza(format('select public.%s(%s,%L,null%s)', f, r, '10000000-0000-0000-0000-000000028501', case f when 'registrar_sigue_igual' then ',null,''igual''' else '' end),'PSI01'),
   format('%s rechaza el reporte %s', f, r))
 from unnest(array['registrar_sigue_igual','deshacer_sigue_igual']) f, unnest(array[-928502,-928503,-928504,-999999]) r;
 
 -- Cuentas no habilitadas: sin confirmar, invitada y operador.
-select pg_temp.exigir(pg_temp.rechaza(format('select public.registrar_sigue_igual(-928501,%L,null,null)', u),'PSI02'), 'cuenta no habilitada ' || u)
+select pg_temp.exigir(pg_temp.rechaza(format('select public.registrar_sigue_igual(-928501,%L,null,null,''igual'')', u),'PSI02'), 'cuenta no habilitada ' || u)
 from unnest(array['10000000-0000-0000-0000-000000028503','10000000-0000-0000-0000-000000028504','10000000-0000-0000-0000-000000028505']) u;
 
 reset role;
@@ -88,8 +88,8 @@ reset role;
 select pg_temp.exigir((select p.puntos - a.puntos = 0 from public.profiles p join puntos_antes a using (id) where id = '10000000-0000-0000-0000-000000028501'), 'el reporte propio no da puntos');
 select pg_temp.exigir((select p.puntos - a.puntos = 1 from public.profiles p join puntos_antes a using (id) where id = '10000000-0000-0000-0000-000000028502'), 'una verificación ajena vigente vale 1 punto y deshacer lo resta');
 set local role service_role;
-select pg_temp.exigir((select registrada and puntos = 1 from public.registrar_sigue_igual(-928501,'10000000-0000-0000-0000-000000028502',null,null)), 'informa el punto');
-select pg_temp.exigir((select not registrada and puntos = 0 from public.registrar_sigue_igual(-928501,'10000000-0000-0000-0000-000000028502',null,null)), 'repetir no da puntos');
+select pg_temp.exigir((select registrada and puntos = 1 from public.registrar_sigue_igual(-928501,'10000000-0000-0000-0000-000000028502',null,null,'igual')), 'informa el punto');
+select pg_temp.exigir((select not registrada and puntos = 0 from public.registrar_sigue_igual(-928501,'10000000-0000-0000-0000-000000028502',null,null,'igual')), 'repetir no da puntos');
 reset role;
 select pg_temp.exigir((select p.puntos - a.puntos = 2 from public.profiles p join puntos_antes a using (id) where id = '10000000-0000-0000-0000-000000028502'), 'el punto se acredita una sola vez');
 delete from public.verificaciones_sigue_igual where reporte_id = -928501;
@@ -98,41 +98,67 @@ delete from public.verificaciones_sigue_igual where reporte_id = -928501;
 create temp table sin_cuenta as select repeat('a',64) d1, repeat('b',64) d2, repeat('c',64) red, repeat('d',64) otra_red;
 grant select on sin_cuenta to service_role;
 set local role service_role;
-select pg_temp.exigir((select registrada and vecinos = 1 and puntos = 0 from sin_cuenta, public.registrar_sigue_igual(-928501,null,d1,red)), 'sin cuenta se registra sin puntos');
-select pg_temp.exigir((select not registrada and vecinos = 1 from sin_cuenta, public.registrar_sigue_igual(-928501,null,d1,otra_red)), 'el mismo dispositivo no duplica aunque cambie de red');
-select pg_temp.exigir((select vecinos = 2 from sin_cuenta, public.registrar_sigue_igual(-928501,null,d2,red)), 'otro dispositivo de la misma red suma');
+select pg_temp.exigir((select registrada and vecinos = 1 and puntos = 0 from sin_cuenta, public.registrar_sigue_igual(-928501,null,d1,red,'igual')), 'sin cuenta se registra sin puntos');
+select pg_temp.exigir((select not registrada and vecinos = 1 from sin_cuenta, public.registrar_sigue_igual(-928501,null,d1,otra_red,'igual')), 'el mismo dispositivo no duplica aunque cambie de red');
+select pg_temp.exigir((select vecinos = 2 from sin_cuenta, public.registrar_sigue_igual(-928501,null,d2,red,'igual')), 'otro dispositivo de la misma red suma');
 select pg_temp.exigir((select disponible_desde is not null from sin_cuenta, public.estado_sigue_igual(array[-928501]::bigint[],null,d1)), 'el dispositivo ve su verificación');
 select pg_temp.exigir((select deshecha and vecinos = 1 from sin_cuenta, public.deshacer_sigue_igual(-928501,null,d2)), 'el dispositivo deshace solo la suya');
 -- El dispositivo ingresa y verifica con su cuenta: es el mismo vecino y no gana puntos por lo ya hecho.
 select pg_temp.exigir((select disponible_desde is not null from sin_cuenta, public.estado_sigue_igual(array[-928501]::bigint[],'10000000-0000-0000-0000-000000028502',d1)), 'al ingresar ve lo que verificó sin cuenta');
-select pg_temp.exigir((select not registrada and vecinos = 1 and puntos = 0 from sin_cuenta, public.registrar_sigue_igual(-928501,'10000000-0000-0000-0000-000000028502',d1,red)), 'lo verificado sin cuenta pasa a la cuenta');
+select pg_temp.exigir((select not registrada and vecinos = 1 and puntos = 0 from sin_cuenta, public.registrar_sigue_igual(-928501,'10000000-0000-0000-0000-000000028502',d1,red,'igual')), 'lo verificado sin cuenta pasa a la cuenta');
 select pg_temp.exigir((select disponible_desde is not null and not deshacible from sin_cuenta, public.estado_sigue_igual(array[-928501]::bigint[],null,d1)), 'sin sesión ya no puede deshacerla');
 select pg_temp.exigir((select red is null and puntos = 0 from public.verificaciones_sigue_igual where reporte_id = -928501 and usuario_id = '10000000-0000-0000-0000-000000028502'), 'la cuenta no conserva la red');
-select pg_temp.exigir(pg_temp.rechaza('select public.registrar_sigue_igual(-928501,null,null,null)','PSI02'), 'alguien tiene que verificar');
-select pg_temp.exigir(pg_temp.rechaza(format('select public.registrar_sigue_igual(-928501,null,%L,null)', d2),'PSI02'), 'sin cuenta exige la red') from sin_cuenta;
-select pg_temp.exigir(pg_temp.rechaza(format('select public.registrar_sigue_igual(-928501,null,%L,%L)', 'cualquiera', red),'23514'), 'el dispositivo es un hash') from sin_cuenta;
-select pg_temp.exigir(pg_temp.rechaza(format('select public.registrar_sigue_igual(%s,null,%L,%L)', r, d1, red),'PSI01'), 'sin cuenta rechaza el reporte ' || r) from sin_cuenta, unnest(array[-928502,-928503,-928504]) r;
+select pg_temp.exigir(pg_temp.rechaza('select public.registrar_sigue_igual(-928501,null,null,null,''igual'')','PSI02'), 'alguien tiene que verificar');
+select pg_temp.exigir(pg_temp.rechaza(format('select public.registrar_sigue_igual(-928501,null,%L,null,''igual'')', d2),'PSI02'), 'sin cuenta exige la red') from sin_cuenta;
+select pg_temp.exigir(pg_temp.rechaza(format('select public.registrar_sigue_igual(-928501,null,%L,%L,''igual'')', 'cualquiera', red),'23514'), 'el dispositivo es un hash') from sin_cuenta;
+select pg_temp.exigir(pg_temp.rechaza(format('select public.registrar_sigue_igual(%s,null,%L,%L,''igual'')', r, d1, red),'PSI01'), 'sin cuenta rechaza el reporte ' || r) from sin_cuenta, unnest(array[-928502,-928503,-928504]) r;
 -- Al revés: con cuenta, cierra sesión y verifica sin ella en el mismo dispositivo. Sigue siendo un vecino.
 reset role; delete from public.verificaciones_sigue_igual where reporte_id = -928501; set local role service_role;
-select pg_temp.exigir((select registrada and vecinos = 1 and deshacible from sin_cuenta, public.registrar_sigue_igual(-928501,'10000000-0000-0000-0000-000000028502',d1,red)), 'con cuenta se registra con su dispositivo');
+select pg_temp.exigir((select registrada and vecinos = 1 and deshacible from sin_cuenta, public.registrar_sigue_igual(-928501,'10000000-0000-0000-0000-000000028502',d1,red,'igual')), 'con cuenta se registra con su dispositivo');
 select pg_temp.exigir((select disponible_desde is not null and not deshacible from sin_cuenta, public.estado_sigue_igual(array[-928501]::bigint[],null,d1)), 'sin sesión el dispositivo ve que ya verificó y no puede deshacerlo');
-select pg_temp.exigir((select not registrada and vecinos = 1 and not deshacible from sin_cuenta, public.registrar_sigue_igual(-928501,null,d1,red)), 'sin sesión no suma otro vecino');
+select pg_temp.exigir((select not registrada and vecinos = 1 and not deshacible from sin_cuenta, public.registrar_sigue_igual(-928501,null,d1,red,'igual')), 'sin sesión no suma otro vecino');
 select pg_temp.exigir((select not deshecha and vecinos = 1 from sin_cuenta, public.deshacer_sigue_igual(-928501,null,d1)), 'sin sesión no deshace lo de la cuenta');
 select pg_temp.exigir((select disponible_desde is null and deshacible from sin_cuenta, public.estado_sigue_igual(array[-928501]::bigint[],'10000000-0000-0000-0000-000000028501',d1)), 'otra cuenta del mismo dispositivo no hereda');
-select pg_temp.exigir((select registrada and vecinos = 2 from sin_cuenta, public.registrar_sigue_igual(-928501,'10000000-0000-0000-0000-000000028501',d1,red)), 'otra cuenta del mismo dispositivo es otro vecino');
+select pg_temp.exigir((select registrada and vecinos = 2 from sin_cuenta, public.registrar_sigue_igual(-928501,'10000000-0000-0000-0000-000000028501',d1,red,'igual')), 'otra cuenta del mismo dispositivo es otro vecino');
 -- Pasados los 7 días puede repetir sin sesión, pero no es un vecino nuevo; y al ingresar tampoco.
 reset role; update public.verificaciones_sigue_igual set created_at = now() - interval '8 days' where reporte_id = -928501; set local role service_role;
-select pg_temp.exigir((select registrada and vecinos = 2 and deshacible from sin_cuenta, public.registrar_sigue_igual(-928501,null,d1,red)), 'a los 7 días repite sin sesión y no suma');
-select pg_temp.exigir((select not registrada and vecinos = 2 from sin_cuenta, public.registrar_sigue_igual(-928501,'10000000-0000-0000-0000-000000028502',d1,red)), 'al ingresar lo absorbe sin sumar');
-select pg_temp.exigir((select vecinos = 3 from sin_cuenta, public.registrar_sigue_igual(-928501,null,d2,red)), 'otro dispositivo sí suma');
+select pg_temp.exigir((select registrada and vecinos = 2 and deshacible from sin_cuenta, public.registrar_sigue_igual(-928501,null,d1,red,'igual')), 'a los 7 días repite sin sesión y no suma');
+select pg_temp.exigir((select not registrada and vecinos = 2 from sin_cuenta, public.registrar_sigue_igual(-928501,'10000000-0000-0000-0000-000000028502',d1,red,'igual')), 'al ingresar lo absorbe sin sumar');
+select pg_temp.exigir((select vecinos = 3 from sin_cuenta, public.registrar_sigue_igual(-928501,null,d2,red,'igual')), 'otro dispositivo sí suma');
+reset role; delete from public.verificaciones_sigue_igual where reporte_id = -928501; set local role service_role;
+-- «Está reparado» sin cuenta: una opinión por vecino, no cierra ni da puntos, y se puede cambiar.
+select pg_temp.exigir((select registrada and vecinos = 0 and reparados = 1 and opinion = 'reparado' and puntos = 0
+  from sin_cuenta, public.registrar_sigue_igual(-928501,null,d1,red,'reparado')), 'sin cuenta avisa que está reparado');
+select pg_temp.exigir((select not registrada and reparados = 1 from sin_cuenta, public.registrar_sigue_igual(-928501,null,d1,red,'reparado')), 'repetir el aviso no duplica');
+select pg_temp.exigir((select registrada and vecinos = 1 and reparados = 0 and opinion = 'igual' from sin_cuenta, public.registrar_sigue_igual(-928501,null,d1,red,'igual')), 'cambia de opinión sin contar en los dos');
+select pg_temp.exigir((select vecinos = 1 and reparados = 1 from sin_cuenta, public.registrar_sigue_igual(-928501,null,d2,red,'reparado')), 'otro vecino opina distinto');
+select pg_temp.exigir((select opinion = 'reparado' and vecinos = 1 and reparados = 1 and deshacible from sin_cuenta, public.estado_sigue_igual(array[-928501]::bigint[],null,d2)), 'cada uno ve su opinión');
+select pg_temp.exigir((select opinion is null and vecinos = 1 and reparados = 1 from public.estado_sigue_igual(array[-928501]::bigint[],null,null)), 'sin dispositivo solo las cantidades');
+select pg_temp.exigir((select deshecha and vecinos = 1 and reparados = 0 from sin_cuenta, public.deshacer_sigue_igual(-928501,null,d2)), 'deshacer quita el aviso');
+select pg_temp.exigir((select estado_id = 1 from public.reportes where id = -928501), 'el aviso no cierra el reporte');
+select pg_temp.exigir(pg_temp.rechaza($q$select public.registrar_sigue_igual(-928501,'10000000-0000-0000-0000-000000028502',null,null,'reparado')$q$,'PSI04'), 'con cuenta se informa con foto');
+select pg_temp.exigir(pg_temp.rechaza(format('select public.registrar_sigue_igual(%s,null,%L,%L,%L)', r, d1, red, 'reparado'),'PSI01'), 'solo un Pendiente acepta el aviso: ' || r) from sin_cuenta, unnest(array[-928502,-928503,-928504,-928505]) r;
+select pg_temp.exigir(pg_temp.rechaza(format('select public.registrar_sigue_igual(-928501,null,%L,%L,%L)', d1, red, o),'22023'), 'opinión inválida') from sin_cuenta, unnest(array['otra',null]) o;
+-- Pasados 7 días opina de nuevo: vale la última, y deshacerla devuelve la anterior.
+reset role; update public.verificaciones_sigue_igual set created_at = now() - interval '8 days' where reporte_id = -928501; set local role service_role;
+select pg_temp.exigir((select vecinos = 0 and reparados = 1 from sin_cuenta, public.registrar_sigue_igual(-928501,null,d1,red,'reparado')), 'vale la última opinión');
+select pg_temp.exigir((select vecinos = 1 and reparados = 0 from sin_cuenta, public.deshacer_sigue_igual(-928501,null,d1)), 'deshacer devuelve la anterior');
+-- Avisa sin cuenta, ingresa y dice que sigue igual: cambia la misma opinión y no gana el punto.
+select pg_temp.exigir((select reparados = 1 from sin_cuenta, public.registrar_sigue_igual(-928501,null,d2,red,'reparado')), 'aviso previo');
+select pg_temp.exigir((select registrada and vecinos = 2 and reparados = 0 and puntos = 0 from sin_cuenta, public.registrar_sigue_igual(-928501,'10000000-0000-0000-0000-000000028502',d2,red,'igual')), 'la cuenta cambia el aviso de su dispositivo');
+-- Sin sesión no cambia la opinión vigente de la cuenta.
+select pg_temp.exigir((select not registrada and opinion = 'igual' and reparados = 0 and not deshacible from sin_cuenta, public.registrar_sigue_igual(-928501,null,d2,red,'reparado')), 'sin sesión no cambia la opinión de la cuenta');
+-- Vencida, el mismo dispositivo opina por ese vecino: no es otro.
+reset role; update public.verificaciones_sigue_igual set created_at = now() - interval '9 days' where reporte_id = -928501 and dispositivo = (select d2 from sin_cuenta); set local role service_role;
+select pg_temp.exigir((select registrada and vecinos = 1 and reparados = 1 from sin_cuenta, public.registrar_sigue_igual(-928501,null,d2,red,'reparado')), 'vencida, actualiza la opinión del mismo vecino');
 reset role; delete from public.verificaciones_sigue_igual where reporte_id = -928501; set local role service_role;
 -- Tope: 30 por red y hora; una red de hace más de un día se borra.
 reset role;
 insert into public.verificaciones_sigue_igual(reporte_id,dispositivo,red) select -928505, md5(n::text) || md5(n::text), repeat('e',64) from generate_series(1,30) n;
 insert into public.verificaciones_sigue_igual(reporte_id,dispositivo,red,created_at) values (-928505, repeat('f',64), repeat('f',64), now() - interval '25 hours');
 set local role service_role;
-select pg_temp.exigir(pg_temp.rechaza(format('select public.registrar_sigue_igual(-928501,null,%L,%L)', d2, repeat('e',64)),'PSI03'), 'tope por red') from sin_cuenta;
-select pg_temp.exigir((select registrada from sin_cuenta, public.registrar_sigue_igual(-928501,null,d2,otra_red)), 'otra red no está limitada');
+select pg_temp.exigir(pg_temp.rechaza(format('select public.registrar_sigue_igual(-928501,null,%L,%L,''igual'')', d2, repeat('e',64)),'PSI03'), 'tope por red') from sin_cuenta;
+select pg_temp.exigir((select registrada from sin_cuenta, public.registrar_sigue_igual(-928501,null,d2,otra_red,'igual')), 'otra red no está limitada');
 reset role;
 select pg_temp.exigir((select red is null from public.verificaciones_sigue_igual where dispositivo = repeat('f',64)), 'la red se borra al día');
 delete from public.verificaciones_sigue_igual where reporte_id = -928501;
@@ -149,12 +175,12 @@ select pg_temp.exigir(not has_sequence_privilege(r,'public.verificaciones_sigue_
 from unnest(array['anon','authenticated']) r;
 select pg_temp.exigir(not has_function_privilege(r,f,'execute'), r || ' no ejecuta ' || f)
 from unnest(array['anon','authenticated']) r,
-     unnest(array['public.registrar_sigue_igual(bigint,uuid,text,text)','public.deshacer_sigue_igual(bigint,uuid,text)','public.estado_sigue_igual(bigint[],uuid,text)']) f;
+     unnest(array['public.registrar_sigue_igual(bigint,uuid,text,text,text)','public.deshacer_sigue_igual(bigint,uuid,text)','public.estado_sigue_igual(bigint[],uuid,text)']) f;
 
 -- Borrar la cuenta borra sus verificaciones.
 delete from public.verificaciones_sigue_igual where reporte_id = -928501;
 set local role service_role;
-select public.registrar_sigue_igual(-928501,'10000000-0000-0000-0000-000000028502',null,null);
+select public.registrar_sigue_igual(-928501,'10000000-0000-0000-0000-000000028502',null,null,'igual');
 reset role;
 delete from auth.users where id = '10000000-0000-0000-0000-000000028502';
 select pg_temp.exigir(not exists(select 1 from public.verificaciones_sigue_igual where usuario_id = '10000000-0000-0000-0000-000000028502'), 'cascada al borrar la cuenta');

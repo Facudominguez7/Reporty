@@ -4,7 +4,7 @@ import { useEffect, useRef, useState } from "react"
 import { CircleCheck } from "lucide-react"
 
 import { Button } from "@/components/ui/button"
-import { enlaceAccionRapida, enlaceIngresar, textoVecinos, type EstadoSigueIgual } from "@/lib/reportes/sigue-igual"
+import { agradecimiento, avisaReparadoSinFoto, enlaceAccionRapida, textoVecinos, type EstadoSigueIgual } from "@/lib/reportes/sigue-igual"
 import { leerEstadoSigueIgual } from "@/lib/reportes/sigue-igual-cliente"
 
 import { useSigueIgual, type ControlSigueIgual } from "./use-sigue-igual"
@@ -32,15 +32,15 @@ export function BotonesFilaSigueIgual({ control, hrefReparado }: BotonesSigueIgu
   return (
     <div ref={contenedor} className="flex min-h-[5.25rem] flex-col justify-between gap-2 border-t border-border/70 pt-2.5">
       <p className="!m-0 min-h-4 text-xs leading-4 text-muted-foreground">
-        {estado ? textoVecinos(estado.vecinos) : ""}
+        {estado ? textoVecinos(estado) : ""}
       </p>
       {/* Anuncia solo lo que hizo la persona, no la carga de cada tarjeta. */}
-      <span role="status" className="sr-only">{control.recienVerificado && estado ? `Gracias por verificarlo. ${textoVecinos(estado.vecinos)}` : ""}</span>
+      <span role="status" className="sr-only">{control.recienVerificado && estado ? `${agradecimiento(estado.opinion)}. ${textoVecinos(estado)}` : ""}</span>
       {estado?.participacion === "no" ? null : verificado ? (
         <div className="flex min-h-11 items-center justify-between gap-2">
           <span className="inline-flex items-center gap-1.5 text-sm font-medium text-primary">
             <CircleCheck className="size-4 shrink-0" aria-hidden="true" />
-            Dijiste que sigue igual
+            {estado?.opinion === "reparado" ? "Avisaste que está reparado" : "Dijiste que sigue igual"}
           </span>
           {estado?.deshacible && (
             <Button type="button" variant="ghost" size="sm" className="min-h-11 shrink-0 px-3" aria-disabled={control.guardando} onClick={() => void conFoco(control.deshacer)}>
@@ -53,9 +53,13 @@ export function BotonesFilaSigueIgual({ control, hrefReparado }: BotonesSigueIgu
           <Button type="button" variant="outline" className="min-h-11 min-w-0 flex-1 px-2" aria-disabled={control.guardando} onClick={() => void conFoco(control.verificar)}>
             Sigue igual
           </Button>
-          {hrefReparado && estado?.participacion !== "confirmar" && (
+          {avisaReparadoSinFoto(estado, hrefReparado !== null) ? (
+            <Button type="button" variant="outline" className="min-h-11 min-w-0 flex-1 border-primary px-2 !text-primary" aria-disabled={control.guardando} onClick={() => void conFoco(control.avisarReparado)}>
+              Está reparado
+            </Button>
+          ) : hrefReparado && (
             <Button asChild variant="outline" className="min-h-11 min-w-0 flex-1 border-primary px-2 !text-primary">
-              <a href={estado?.participacion === "ingresar" ? enlaceIngresar(hrefReparado) : hrefReparado}>Está reparado</a>
+              <a href={hrefReparado}>Está reparado</a>
             </Button>
           )}
         </div>

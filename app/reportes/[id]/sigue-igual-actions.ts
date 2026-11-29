@@ -6,6 +6,7 @@ import { z } from "zod"
 
 import { esRolOperador, getUserRoleContext } from "@/lib/authz/roles"
 import { hashDeRed, leerDispositivo, obtenerOCrearDispositivo } from "@/lib/reportes/dispositivo.server"
+import { OPINIONES_SIGUE_IGUAL, type OpinionSigueIgual } from "@/lib/reportes/sigue-igual"
 import { puedeInformarReparacion } from "@/lib/use-cases/reportes/evidencia-reparacion"
 import {
   MENSAJE_CUENTA_SIGUE_IGUAL,
@@ -18,6 +19,7 @@ import { createAdminClient } from "@/utils/supabase/admin"
 import { createClient } from "@/utils/supabase/server"
 
 const esquemaReporteId = z.number().int().positive()
+const esquemaOpinion = z.enum(OPINIONES_SIGUE_IGUAL)
 
 /** Distingue no tener sesión vigente de una falla transitoria de Supabase Auth. */
 function noHaySesion(error: AuthError): boolean {
@@ -55,14 +57,18 @@ async function conVecino(
 }
 
 /**
- * Registra que el reporte sigue igual (#285), con o sin cuenta. Una cuenta gana 1 punto en
- * reportes ajenos.
+ * Registra lo que dice un vecino (#285). «Sigue igual» vale con o sin cuenta, y una cuenta gana 1
+ * punto en reportes ajenos. «Está reparado» es un aviso sin foto, solo sin cuenta, que nunca
+ * cierra el reporte.
  *
  * @param reporteId - Reporte que la persona está viendo.
+ * @param opinion - Lo que dice.
  */
-export async function registrarSigueIgualAction(reporteId: number) {
+export async function registrarSigueIgualAction(reporteId: number, opinion: OpinionSigueIgual = "igual"): Promise<ResultadoSigueIgual> {
+  const valida = esquemaOpinion.safeParse(opinion)
+  if (!valida.success) return { success: false, error: "Opción inválida." }
   return conVecino(reporteId, obtenerOCrearDispositivo, async (id, vecino) =>
-    registrarSigueIgualWorkflow(createAdminClient(), id, vecino, hashDeRed(await headers())))
+    registrarSigueIgualWorkflow(createAdminClient(), id, vecino, hashDeRed(await headers()), valida.data))
 }
 
 /**

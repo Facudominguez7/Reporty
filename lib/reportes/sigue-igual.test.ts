@@ -13,7 +13,9 @@ import {
 
 describe("sigue igual", () => {
   it("nombra a los vecinos en singular y plural", () => {
-    expect([0, 1, 4].map(textoVecinos)).toEqual([
+    expect(textoVecinos({ vecinos: 4, reparados: 2 })).toBe("4 vecinos dicen que sigue igual · 2 dicen que está reparado")
+    expect(textoVecinos({ vecinos: 0, reparados: 1 })).toBe("1 vecino dice que está reparado")
+    expect([0, 1, 4].map((vecinos) => textoVecinos({ vecinos, reparados: 0 }))).toEqual([
       "Todavía nadie lo verificó",
       "1 vecino dice que sigue igual",
       "4 vecinos dicen que sigue igual",

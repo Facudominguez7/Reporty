@@ -26,15 +26,15 @@ describe("acciones «Sigue igual»", () => {
     mocks.getUser.mockResolvedValue({ data: { user: cuenta } })
     mocks.rol.mockResolvedValue({ data: { roleId: 2 }, error: null })
     mocks.rpc.mockReturnValue({ single: mocks.single })
-    mocks.single.mockResolvedValue({ data: { vecinos: 5, disponible_desde: "2026-12-06T12:00:00Z", puntos: 1, deshacible: true }, error: null })
+    mocks.single.mockResolvedValue({ data: { vecinos: 5, reparados: 1, opinion: "igual", disponible_desde: "2026-12-06T12:00:00Z", puntos: 1, deshacible: true }, error: null })
   })
 
   it("con cuenta registra y deshace con la sesión, e informa el punto", async () => {
-    expect(await registrarSigueIgualAction(7)).toEqual({ success: true, data: { vecinos: 5, disponibleDesde: "2026-12-06T12:00:00Z", puntos: 1, deshacible: true } })
+    expect(await registrarSigueIgualAction(7)).toEqual({ success: true, data: { vecinos: 5, reparados: 1, opinion: "igual", disponibleDesde: "2026-12-06T12:00:00Z", puntos: 1, deshacible: true } })
     expect(mocks.rpc).toHaveBeenCalledWith("registrar_sigue_igual", {
-      p_reporte_id: 7, p_usuario_id: "u", p_dispositivo: expect.stringMatching(/^[0-9a-f]{64}$/), p_red: expect.stringMatching(/^[0-9a-f]{64}$/),
+      p_reporte_id: 7, p_usuario_id: "u", p_dispositivo: expect.stringMatching(/^[0-9a-f]{64}$/), p_red: expect.stringMatching(/^[0-9a-f]{64}$/), p_opinion: "igual",
     })
-    expect(await deshacerSigueIgualAction(7)).toEqual({ success: true, data: { vecinos: 5, disponibleDesde: null, puntos: 0, deshacible: true } })
+    expect(await deshacerSigueIgualAction(7)).toEqual({ success: true, data: { vecinos: 5, reparados: 1, opinion: null, disponibleDesde: null, puntos: 0, deshacible: true } })
     expect(mocks.rpc).toHaveBeenLastCalledWith("deshacer_sigue_igual", {
       p_reporte_id: 7, p_usuario_id: "u", p_dispositivo: mocks.rpc.mock.calls[0][1].p_dispositivo,
     })
@@ -77,6 +77,23 @@ describe("acciones «Sigue igual»", () => {
   it("el operador no verifica", async () => {
     mocks.rol.mockResolvedValue({ data: { roleId: 4 }, error: null })
     for (const accion of [registrarSigueIgualAction, deshacerSigueIgualAction]) expect((await accion(7)).success).toBe(false)
+    expect(mocks.rpc).not.toHaveBeenCalled()
+  })
+
+  it("sin cuenta avisa que está reparado con su dispositivo", async () => {
+    mocks.getUser.mockResolvedValue({ data: { user: null } })
+    mocks.single.mockResolvedValue({ data: { vecinos: 0, reparados: 1, opinion: "reparado", disponible_desde: "2026-12-06T12:00:00Z", puntos: 0, deshacible: true }, error: null })
+    expect(await registrarSigueIgualAction(7, "reparado")).toMatchObject({ success: true, data: { reparados: 1, opinion: "reparado", puntos: 0 } })
+    expect(mocks.rpc.mock.calls[0][1]).toMatchObject({ p_usuario_id: null, p_opinion: "reparado" })
+  })
+
+  it.each([["PSI04", "foto"], ["PSI01", "no acepta avisos"]])("explica el rechazo %s del aviso", async (code, texto) => {
+    mocks.single.mockResolvedValue({ data: null, error: { code, message: "x" } })
+    expect(await registrarSigueIgualAction(7, "reparado")).toEqual({ success: false, error: expect.stringContaining(texto) })
+  })
+
+  it("rechaza una opinión desconocida sin escribir", async () => {
+    expect(await registrarSigueIgualAction(7, "otra" as "igual")).toEqual({ success: false, error: "Opción inválida." })
     expect(mocks.rpc).not.toHaveBeenCalled()
   })
 

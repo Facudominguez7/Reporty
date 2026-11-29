@@ -14,11 +14,13 @@ export type ControlSigueIgual = {
   recienVerificado: boolean
   guardando: boolean
   verificar: () => Promise<void>
+  /** Avisa que está reparado con un toque, sin cuenta ni foto. */
+  avisarReparado: () => Promise<void>
   deshacer: () => Promise<void>
 }
 
 /**
- * Registra y deshace «Sigue igual». No usa el router de Next, así también funciona dentro del
+ * Registra y deshace «Sigue igual» y el aviso «Está reparado». No usa el router de Next, así también funciona dentro del
  * popup del mapa, que se monta fuera del árbol de la página.
  *
  * @param reporteId - Reporte.
@@ -34,7 +36,7 @@ export function useSigueIgual(
   const [recienVerificado, setRecienVerificado] = useState(false)
 
   /** Ejecuta una acción una sola vez a la vez y muestra el error si falla. */
-  const ejecutar = async (accion: typeof registrarSigueIgualAction, verificado: boolean) => {
+  const ejecutar = async (accion: typeof deshacerSigueIgualAction, verificado: boolean) => {
     if (guardando) return
     setGuardando(true)
     try {
@@ -61,7 +63,8 @@ export function useSigueIgual(
     estado,
     recienVerificado,
     guardando,
-    verificar: () => ejecutar(registrarSigueIgualAction, true),
+    verificar: () => ejecutar((id) => registrarSigueIgualAction(id, "igual"), true),
+    avisarReparado: () => ejecutar((id) => registrarSigueIgualAction(id, "reparado"), true),
     deshacer: () => ejecutar(deshacerSigueIgualAction, false),
   }
 }

@@ -5,12 +5,14 @@ import Link from "next/link"
 import { Camera, CircleCheck, Eye, RefreshCw } from "lucide-react"
 
 import { Button } from "@/components/ui/button"
-import { diaYMes, enlaceAccionRapida, enlaceIngresar, textoVecinos, type EstadoSigueIgual } from "@/lib/reportes/sigue-igual"
+import {
+  agradecimiento, diaYMes, enlaceAccionRapida, enlaceIngresar, textoVecinos, textoYaOpino, type EstadoSigueIgual,
+} from "@/lib/reportes/sigue-igual"
 
 import type { ControlSigueIgual } from "./use-sigue-igual"
 
 /**
- * Enlace de «Está reparado» para quien todavía tiene que ingresar; `null` si no corresponde.
+ * Enlace para subir la foto de la reparación, para quien todavía tiene que ingresar; `null` si no corresponde.
  *
  * @param reporteId - Reporte.
  * @param estado - Estado de la persona.
@@ -27,35 +29,39 @@ export function enlaceReparadoSinCuenta(
 
 /** Título y detalle de la tarjeta según lo que ya hizo la persona. */
 function textosTarjeta(estado: EstadoSigueIgual, recienVerificado: boolean): [string, string] {
-  if (estado.participacion === "no") return [textoVecinos(estado.vecinos), "Según quienes pasaron por ahí"]
-  if (estado.disponibleDesde && recienVerificado) return [textoVecinos(estado.vecinos), "Gracias por verificarlo"]
+  const hayOpiniones = estado.vecinos + estado.reparados > 0
+  if (estado.participacion === "no") return [textoVecinos(estado), "Según quienes pasaron por ahí"]
+  if (estado.disponibleDesde && recienVerificado) return [textoVecinos(estado), agradecimiento(estado.opinion)]
   if (estado.disponibleDesde) {
-    return ["Ya dijiste que sigue igual", `Podés volver a verificarlo el ${diaYMes(estado.disponibleDesde)}`]
+    return [textoYaOpino(estado.opinion), `Podés volver a verificarlo el ${diaYMes(estado.disponibleDesde)}`]
   }
   if (estado.participacion === "confirmar") {
     return [
-      estado.vecinos > 0 ? textoVecinos(estado.vecinos) : "¿Cómo está hoy?",
-      "Para informar que está reparado, confirmá tu correo",
+      hayOpiniones ? textoVecinos(estado) : "¿Cómo está hoy?",
+      "Para informar la reparación con una foto, confirmá tu correo",
     ]
   }
-  if (estado.vecinos > 0) return [textoVecinos(estado.vecinos), "¿Cómo está hoy?"]
+  if (hayOpiniones) return [textoVecinos(estado), "¿Cómo está hoy?"]
   return ["¿Cómo está hoy?", "Todavía nadie lo verificó. ¿Pasaste por ahí?"]
 }
 
 /**
- * Tarjeta «Sigue igual / Está reparado» de la ficha. «Está reparado» solo abre la hoja de la
- * foto: nunca cierra el reporte.
+ * Tarjeta «Sigue igual / Está reparado» de la ficha. Con cuenta «Está reparado» abre la hoja de
+ * la foto y sin cuenta es un aviso de un toque: nunca cierra el reporte.
  *
- * @param hrefReparado - Ingreso previo a «Está reparado», para quien no tiene cuenta.
+ * @param hrefReparado - Ingreso para subir la foto, para quien no tiene cuenta.
+ * @param avisaReparado - «Está reparado» es un aviso de un toque.
  * @param control - Estado y acciones, compartidos con la hoja de verificación.
  * @param onReparado - Abre la hoja de reparación; `null` si la persona no puede informarla.
  */
 export function TarjetaSigueIgual({
   hrefReparado,
+  avisaReparado,
   control,
   onReparado,
 }: {
   hrefReparado: string | null
+  avisaReparado: boolean
   control: ControlSigueIgual
   onReparado: ((disparador: HTMLElement | null) => void) | null
 }) {
@@ -83,7 +89,7 @@ export function TarjetaSigueIgual({
           <p className="text-xs text-muted-foreground">{detalle}</p>
         </div>
       </div>
-      <AccionesSigueIgual hrefReparado={hrefReparado} control={control} onReparado={onReparado} botonReparado={botonReparado} />
+      <AccionesSigueIgual avisaReparado={avisaReparado} hrefReparado={hrefReparado} control={control} onReparado={onReparado} botonReparado={botonReparado} />
     </section>
   )
 }
@@ -91,11 +97,13 @@ export function TarjetaSigueIgual({
 /** Botones de la tarjeta: verificar, deshacer y «Está reparado», según la persona. */
 function AccionesSigueIgual({
   hrefReparado,
+  avisaReparado,
   control,
   onReparado,
   botonReparado,
 }: {
   hrefReparado: string | null
+  avisaReparado: boolean
   control: ControlSigueIgual
   onReparado: ((disparador: HTMLElement | null) => void) | null
   botonReparado: React.RefObject<HTMLButtonElement | null>
@@ -104,41 +112,60 @@ function AccionesSigueIgual({
   if (!estado || estado.participacion === "no") return null
 
   const verificado = Boolean(estado.disponibleDesde)
+  const puedeCambiar = !verificado || estado.deshacible
   return (
-    <div className="flex gap-2">
-      {(!verificado || estado.deshacible) && (
-        <Button
-          type="button"
-          variant="outline"
-          className="min-h-11 min-w-0 flex-1 px-2"
-          aria-disabled={control.guardando}
-          onClick={verificado ? control.deshacer : control.verificar}
-        >
-          {verificado ? "Deshacer" : <><RefreshCw className="size-4" aria-hidden="true" />Sigue igual</>}
-        </Button>
-      )}
-      {onReparado && (
-        <Button
-          ref={botonReparado}
-          type="button"
-          variant={verificado ? "outline" : "default"}
-          aria-haspopup="dialog"
-          className="min-h-11 min-w-0 flex-1 px-2"
-          onClick={() => onReparado(botonReparado.current)}
-        >
-          {!verificado && <Camera className="size-4" aria-hidden="true" />}
-          Está reparado
-        </Button>
-      )}
-      {!onReparado && hrefReparado && (
-        <Button asChild variant={verificado ? "outline" : "default"} className="min-h-11 min-w-0 flex-1 px-2">
-          <Link href={hrefReparado}>
+    <>
+      <div className="flex gap-2">
+        {puedeCambiar && (
+          <Button
+            type="button"
+            variant="outline"
+            className="min-h-11 min-w-0 flex-1 px-2"
+            aria-disabled={control.guardando}
+            onClick={verificado ? control.deshacer : control.verificar}
+          >
+            {verificado ? "Deshacer" : <><RefreshCw className="size-4" aria-hidden="true" />Sigue igual</>}
+          </Button>
+        )}
+        {onReparado && (
+          <Button
+            ref={botonReparado}
+            type="button"
+            variant={verificado ? "outline" : "default"}
+            aria-haspopup="dialog"
+            className="min-h-11 min-w-0 flex-1 px-2"
+            onClick={() => onReparado(botonReparado.current)}
+          >
             {!verificado && <Camera className="size-4" aria-hidden="true" />}
             Está reparado
-          </Link>
-        </Button>
-      )}
-    </div>
+          </Button>
+        )}
+        {!onReparado && puedeCambiar && estado.opinion === "reparado" && (
+          <Button type="button" variant="outline" className="min-h-11 min-w-0 flex-1 px-2" aria-disabled={control.guardando} onClick={control.verificar}>
+            <RefreshCw className="size-4" aria-hidden="true" />
+            Sigue igual
+          </Button>
+        )}
+        {avisaReparado && puedeCambiar && estado.opinion !== "reparado" && (
+          <Button type="button" variant={verificado ? "outline" : "default"} className="min-h-11 min-w-0 flex-1 px-2" aria-disabled={control.guardando} onClick={control.avisarReparado}>
+            <CircleCheck className="size-4" aria-hidden="true" />
+            Está reparado
+          </Button>
+        )}
+      </div>
+      <InvitacionFoto href={hrefReparado} estado={estado} />
+    </>
+  )
+}
+
+/** Ofrece subir la foto a quien avisó sin cuenta, o votó con su cuenta y ahora no tiene sesión. */
+function InvitacionFoto({ href, estado }: { href: string | null; estado: EstadoSigueIgual }) {
+  if (!href || (estado.opinion !== "reparado" && estado.deshacible)) return null
+  return (
+    <Link href={href} className="flex min-h-11 items-center justify-center gap-1.5 rounded-md text-center text-sm font-medium text-primary underline-offset-4 hover:underline focus-visible:underline">
+      <Camera className="size-4 shrink-0" aria-hidden="true" />
+      ¿Tenés una foto? Ingresá y ayudá a cerrarlo
+    </Link>
   )
 }
 
@@ -146,17 +173,20 @@ function AccionesSigueIgual({
  * Contenido de la hoja que abre un enlace `?accion=verificar`, por ejemplo una notificación.
  *
  * @param titulo - Título del reporte.
- * @param hrefReparado - Ingreso previo a «Está reparado», para quien no tiene cuenta.
+ * @param hrefReparado - Ingreso para subir la foto, para quien no tiene cuenta.
+ * @param avisaReparado - «Está reparado» es un aviso de un toque.
  * @param onCerrar - Cierra la hoja y deja la ficha.
  */
 export function HojaSigueIgual({
   hrefReparado,
+  avisaReparado,
   titulo,
   control,
   onReparado,
   onCerrar,
 }: {
   hrefReparado: string | null
+  avisaReparado: boolean
   titulo: string
   control: ControlSigueIgual
   onReparado: (() => void) | null
@@ -173,14 +203,14 @@ export function HojaSigueIgual({
         <p className="text-sm font-semibold text-foreground">{titulo}</p>
         <p className="text-xs text-muted-foreground">
           {verificado && control.recienVerificado
-            ? `Gracias por verificarlo. ${textoVecinos(estado.vecinos)}`
+            ? `${agradecimiento(estado.opinion)}. ${textoVecinos(estado)}`
             : verificado
-              ? `Ya dijiste que sigue igual. Podés volver a verificarlo el ${diaYMes(estado.disponibleDesde as string)}`
-              : textoVecinos(estado.vecinos)}
+              ? `${textoYaOpino(estado.opinion)}. Podés volver a verificarlo el ${diaYMes(estado.disponibleDesde as string)}`
+              : textoVecinos(estado)}
         </p>
       </div>
       {estado.participacion === "confirmar" && (
-        <p className="text-sm text-muted-foreground">Para informar que está reparado, confirmá tu correo.</p>
+        <p className="text-sm text-muted-foreground">Para informar la reparación con una foto, confirmá tu correo.</p>
       )}
       {estado.participacion !== "no" && !verificado && (
         <Button type="button" variant="outline" size="lg" className="min-h-[3.25rem] text-base" aria-disabled={control.guardando} onClick={() => void control.verificar().then(() => resumen.current?.focus())}>
@@ -192,11 +222,12 @@ export function HojaSigueIgual({
           Está reparado
         </Button>
       )}
-      {!verificado && !onReparado && hrefReparado && (
-        <Button asChild size="lg" className="min-h-[3.25rem] text-base">
-          <Link href={hrefReparado}>Está reparado</Link>
+      {!verificado && avisaReparado && (
+        <Button type="button" size="lg" className="min-h-[3.25rem] text-base" aria-disabled={control.guardando} onClick={() => void control.avisarReparado().then(() => resumen.current?.focus())}>
+          Está reparado
         </Button>
       )}
+      <InvitacionFoto href={hrefReparado} estado={estado} />
       <Button type="button" variant="ghost" className="min-h-11" onClick={onCerrar}>
         {verificado ? "Ver el reporte" : "No estoy cerca"}
       </Button>
