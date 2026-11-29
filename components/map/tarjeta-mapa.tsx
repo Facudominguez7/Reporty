@@ -9,7 +9,7 @@ import { useEffect, useRef, useState, type ReactNode } from "react"
 import Link from "next/link"
 import { ChevronRight, MapPin, Phone, X } from "lucide-react"
 
-import { getCategoryColor, getPriorityColor, getStatusColor } from "@/components/report-card"
+import { getPriorityColor, getStatusColor } from "@/components/report-card"
 import { FilaSigueIgual } from "@/components/sigue-igual/fila-sigue-igual"
 import type { MascotaMapa } from "@/database/queries/mascotas/mapa"
 import { ETIQUETAS_ESTADO_OPERATIVO, REPORT_STATE_IDS, type EstadoOperativo } from "@/lib/authz/catalog"
@@ -91,7 +91,6 @@ function CuerpoReporte({ datos }: { datos: ReporteMapa }) {
             {!tomado && (
               <Etiqueta fondo={getStatusColor(datos.status)} texto={datos.status === "Pendiente" ? "var(--foreground)" : "var(--card)"}>{datos.status}</Etiqueta>
             )}
-            <Etiqueta fondo={getCategoryColor()} texto="var(--card)">{datos.category}</Etiqueta>
             <Etiqueta fondo={getPriorityColor(datos.priority)} texto={datos.priority === "Media" ? "var(--foreground)" : "var(--card)"}>{datos.priority}</Etiqueta>
             {datos.estadoOperativo && (
               <Etiqueta fondo="var(--semantic-admin-soft)" texto="var(--semantic-admin)">

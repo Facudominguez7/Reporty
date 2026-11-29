@@ -26,7 +26,8 @@ import { esUbicacionAproximada, type UbicacionPrecisa } from "@/lib/geolocalizac
 /**
  * Mantiene la ubicación de la persona, el radio elegido y los cercanos.
  *
- * @returns `ubicacion` (o `null` si no hay), `aproximada`, `avisoDenegado` y `cerrarAviso`,
+ * @returns `ubicacion` (o `null` si no hay), `aproximada`, `avisoDenegado`, `avisoFallo` con
+ *   `reintentarUbicacion`, `cerrarAviso`,
  *   `pedidoCentrar` (crece cuando el mapa debe volver a centrarse en la persona), `radio` y `setRadio`, `estado` y `cercanos` de la búsqueda, y `reintentar`.
  */
 export function useUbicacionCercana() {
@@ -34,6 +35,7 @@ export function useUbicacionCercana() {
   // Punto de la última búsqueda de cercanos: solo cambia cuando la persona se alejó más de 100 m.
   const [puntoBusqueda, setPuntoBusqueda] = useState<PuntoGeografico | null>(null)
   const [avisoDenegado, setAvisoDenegado] = useState(false)
+  const [avisoFallo, setAvisoFallo] = useState(false)
   const [radio, setRadio] = useState<number>(RADIO_CERCANOS_INICIAL)
   // Resultado del último pedido que terminó, con la clave del pedido que lo trajo. Mientras la
   // clave vigente no coincide, la búsqueda está cargando (y se siguen mostrando los anteriores).
@@ -58,21 +60,43 @@ export function useUbicacionCercana() {
     )
   }, [])
 
-  // Una sola corrida por montaje: StrictMode repite los efectos en desarrollo y, sin esto, la
-  // primera corrida marcaba el aviso como mostrado y la segunda ya no lo mostraba. Las
-  // respuestas no se descartan: si el componente ya no está, React ignora el cambio de estado.
-  const iniciadoRef = useRef(false)
-  useEffect(() => {
-    if (iniciadoRef.current) return
-    iniciadoRef.current = true
+  // Corrida vigente del flujo: reintentar o salir del mapa la cancela.
+  const controlRef = useRef<AbortController | null>(null)
+
+  /** Corre el flujo de ubicación; cancela la corrida anterior si la hay. */
+  const iniciar = useCallback((reintento: boolean) => {
+    controlRef.current?.abort()
+    const control = new AbortController()
+    controlRef.current = control
     void iniciarUbicacionAlAbrir({
       navegador: navigator,
       almacenSesion: window.sessionStorage,
       almacenLocal: window.localStorage,
       alUbicar,
       alAvisarDenegado: () => setAvisoDenegado(true),
+      alFallar: () => setAvisoFallo(true),
+      reintento,
+      senal: control.signal,
     })
   }, [alUbicar])
+
+  // Una sola corrida por montaje: StrictMode repite los efectos en desarrollo y, sin esto, la
+  // primera corrida marcaba el aviso como mostrado y la segunda ya no lo mostraba. Por lo mismo la
+  // cancelación se difiere: si el efecto se repite enseguida, la corrida sigue.
+  const apagadoRef = useRef<ReturnType<typeof setTimeout> | undefined>(undefined)
+  useEffect(() => {
+    clearTimeout(apagadoRef.current)
+    if (!controlRef.current) iniciar(false)
+    return () => {
+      apagadoRef.current = setTimeout(() => controlRef.current?.abort(), 0)
+    }
+  }, [iniciar])
+
+  /** Vuelve a pedir la ubicación después de un error. */
+  const reintentarUbicacion = useCallback(() => {
+    setAvisoFallo(false)
+    iniciar(true)
+  }, [iniciar])
 
   // Crece cada vez que el mapa tiene que volver a centrarse en la persona.
   const [pedidoCentrar, setPedidoCentrar] = useState(0)
@@ -124,12 +148,17 @@ export function useUbicacionCercana() {
   }, [puntoBusqueda, radio, clave])
 
   const reintentar = useCallback(() => setIntento((valor) => valor + 1), [])
-  const cerrarAviso = useCallback(() => setAvisoDenegado(false), [])
+  const cerrarAviso = useCallback(() => {
+    setAvisoDenegado(false)
+    setAvisoFallo(false)
+  }, [])
 
   return {
     ubicacion,
     aproximada: ubicacion ? esUbicacionAproximada(ubicacion.precision) : false,
     avisoDenegado,
+    avisoFallo,
+    reintentarUbicacion,
     cerrarAviso,
     pedidoCentrar,
     radio,

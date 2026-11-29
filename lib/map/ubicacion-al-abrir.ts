@@ -5,8 +5,10 @@
  * ese momento (y si cierra el diálogo sin responder, no se vuelve a pedir en esa sesión); si lo
  * negó, se avisa una sola vez cómo activarlo. Sin Permissions API se llama directo a la
  * geolocalización. La primera lectura tarda 6 s como máximo; si vencen con el diálogo de permiso
- * abierto, se lee una vez más cuando la persona acepta. Con la ubicación ya dada, `seguirUbicacion`
- * la sigue mientras el mapa está a la vista, y lo cercano se vuelve a buscar cada 100 m.
+ * abierto, se lee una vez más cuando la persona acepta. Con el permiso dado, vencer los 6 s no es
+ * rendirse: se sigue escuchando hasta la primera lectura. Si el pedido da error se avisa, para poder
+ * reintentar. Con la ubicación ya dada, `seguirUbicacion` la sigue mientras el mapa está a la vista,
+ * y lo cercano se vuelve a buscar cada 100 m.
  *
  * La lectura exacta solo se usa en el teléfono para dibujar el punto; al servidor sale redondeada
  * (`pedirCercanos`).
@@ -29,6 +31,9 @@ export const CLAVE_AVISO_UBICACION_DENEGADA = "reporty_aviso_ubicacion_denegada"
 
 /** Código de `GeolocationPositionError` cuando no hay permiso (o se cerró el diálogo). */
 const ERROR_SIN_PERMISO = 1
+
+/** Código de `GeolocationPositionError` cuando venció el tiempo de la lectura. */
+const ERROR_TIEMPO_VENCIDO = 3
 
 /** Lo que el flujo usa de `window.localStorage` y `window.sessionStorage`. */
 type Almacen = Pick<Storage, "getItem" | "setItem">
@@ -109,6 +114,52 @@ function marcar(almacen: Almacen, clave: string) {
 }
 
 /**
+ * Indica si la lectura falló solo porque venció el tiempo: el propio (sin código) o el del navegador.
+ *
+ * @param error - Motivo con el que falló la lectura.
+ */
+function vencioElTiempo(error: unknown): boolean {
+  const codigo = (error as GeolocationPositionError | undefined)?.code
+  return codigo === undefined || codigo === ERROR_TIEMPO_VENCIDO
+}
+
+/**
+ * Escucha, sin tiempo máximo, hasta la primera lectura.
+ *
+ * @param geolocalizacion - `navigator.geolocation`.
+ * @param senal - Al cancelarse (la persona salió del mapa) deja de escuchar.
+ * @returns La lectura, o `null` si se canceló. Rechaza si la geolocalización da error.
+ */
+function escucharPrimeraLectura(geolocalizacion: Geolocation, senal?: AbortSignal): Promise<UbicacionPrecisa | null> {
+  return new Promise((resolver, rechazar) => {
+    if (senal?.aborted) return resolver(null)
+    let terminado = false
+    // Puede no existir todavía si el navegador responde de forma síncrona.
+    let id: number | undefined
+
+    /** Apaga el GPS y termina una sola vez. */
+    const terminar = (entregar: () => void) => {
+      if (terminado) return
+      terminado = true
+      senal?.removeEventListener("abort", alCancelar)
+      if (id !== undefined) geolocalizacion.clearWatch(id)
+      entregar()
+    }
+    /** La persona salió del mapa. */
+    const alCancelar = () => terminar(() => resolver(null))
+
+    senal?.addEventListener("abort", alCancelar)
+    id = geolocalizacion.watchPosition(
+      ({ coords }) =>
+        terminar(() => resolver({ lat: coords.latitude, lon: coords.longitude, precision: coords.accuracy })),
+      (error) => terminar(() => rechazar(error)),
+      { enableHighAccuracy: true, maximumAge: 0 },
+    )
+    if (terminado) geolocalizacion.clearWatch(id)
+  })
+}
+
+/**
  * Corre el flujo de ubicación al abrir el mapa.
  *
  * @param opciones.navegador - `navigator` (inyectable en pruebas).
@@ -116,6 +167,9 @@ function marcar(almacen: Almacen, clave: string) {
  * @param opciones.almacenLocal - `localStorage`, para avisar del permiso negado una sola vez.
  * @param opciones.alUbicar - Recibe la lectura, solo si cae dentro de Posadas.
  * @param opciones.alAvisarDenegado - Se llama la única vez que hay que avisar del permiso negado.
+ * @param opciones.alFallar - Se llama si el pedido da error, para ofrecer reintentar.
+ * @param opciones.reintento - La persona pidió reintentar: se pide de nuevo y se avisa otra vez.
+ * @param opciones.senal - Al cancelarse se deja de escuchar y no se entrega ni avisa nada más.
  */
 export async function iniciarUbicacionAlAbrir({
   navegador,
@@ -123,48 +177,69 @@ export async function iniciarUbicacionAlAbrir({
   almacenLocal,
   alUbicar,
   alAvisarDenegado,
+  alFallar,
+  reintento = false,
+  senal,
 }: {
   navegador: NavegadorUbicacion
   almacenSesion: Almacen
   almacenLocal: Almacen
   alUbicar: (ubicacion: UbicacionPrecisa) => void
   alAvisarDenegado: () => void
+  alFallar: () => void
+  reintento?: boolean
+  senal?: AbortSignal
 }): Promise<void> {
   const geolocalizacion = navegador.geolocation
   if (!geolocalizacion) return
 
   const { estado: permiso, seguimiento } = await leerEstadoPermiso(navegador.permissions)
+  if (senal?.aborted) return
 
   if (permiso === "denied") {
-    if (estaMarcado(almacenLocal, CLAVE_AVISO_UBICACION_DENEGADA)) return
+    if (!reintento && estaMarcado(almacenLocal, CLAVE_AVISO_UBICACION_DENEGADA)) return
     marcar(almacenLocal, CLAVE_AVISO_UBICACION_DENEGADA)
     alAvisarDenegado()
     return
   }
 
-  // Si ya cerró el diálogo sin responder en esta sesión, no se insiste.
-  if (permiso !== "granted" && estaMarcado(almacenSesion, CLAVE_UBICACION_SIN_RESPUESTA)) return
+  // Si ya cerró el diálogo sin responder en esta sesión, no se insiste (salvo que lo pida).
+  if (!reintento && permiso !== "granted" && estaMarcado(almacenSesion, CLAVE_UBICACION_SIN_RESPUESTA)) return
 
   const leer = () => buscarUbicacionPrecisa(geolocalizacion, { tiempoMaximoMs: TIEMPO_UBICACION_CERCANOS_MS })
-  let ubicacion: UbicacionPrecisa
-  try {
-    ubicacion = await leer()
-  } catch (error) {
-    const codigo = (error as GeolocationPositionError | undefined)?.code
-    if (codigo === ERROR_SIN_PERMISO && permiso !== "granted") marcar(almacenSesion, CLAVE_UBICACION_SIN_RESPUESTA)
-    // Los 6 s corren desde que se abre el diálogo: si vencieron sin respuesta (sin código de
-    // error), se lee una vez más apenas la persona acepta, para que igual vea su punto.
-    if (codigo !== undefined || permiso !== "prompt" || !seguimiento) return
-    if (!(await esperarRespuestaAlPermiso(seguimiento))) return
+  /** Lee y, si vence el tiempo con el permiso dado, sigue escuchando. */
+  const leerOEscuchar = async () => {
     try {
-      ubicacion = await leer()
-    } catch {
-      return
+      return await leer()
+    } catch (error) {
+      if (!vencioElTiempo(error)) throw error
+      return escucharPrimeraLectura(geolocalizacion, senal)
+    }
+  }
+  /** Los 6 s corren desde que se abre el diálogo: si vencen, se lee de nuevo cuando acepta. */
+  const leerTrasResponder = async () => {
+    try {
+      return await leer()
+    } catch (error) {
+      if (!vencioElTiempo(error)) throw error
+      if (permiso !== "prompt" || !seguimiento || !(await esperarRespuestaAlPermiso(seguimiento))) return null
+      return senal?.aborted ? null : leerOEscuchar()
     }
   }
 
+  let ubicacion: UbicacionPrecisa | null
+  try {
+    ubicacion = await (permiso === "granted" ? leerOEscuchar() : leerTrasResponder())
+  } catch (error) {
+    if (senal?.aborted) return
+    const codigo = (error as GeolocationPositionError | undefined)?.code
+    if (codigo === ERROR_SIN_PERMISO && permiso !== "granted") marcar(almacenSesion, CLAVE_UBICACION_SIN_RESPUESTA)
+    alFallar()
+    return
+  }
+
   // Fuera de Posadas el mapa no se mueve y no hay nada cerca que buscar.
-  if (!dentroDePosadas(ubicacion.lat, ubicacion.lon)) return
+  if (!ubicacion || senal?.aborted || !dentroDePosadas(ubicacion.lat, ubicacion.lon)) return
   alUbicar(ubicacion)
 }
 
