@@ -89,7 +89,7 @@ begin
   update public.verificaciones_sigue_igual v set red = null
     where v.red is not null and v.created_at < clock_timestamp() - interval '1 day';
   if p_usuario_id is not null and p_dispositivo is not null then
-    update public.verificaciones_sigue_igual v set usuario_id = p_usuario_id, dispositivo = null
+    update public.verificaciones_sigue_igual v set usuario_id = p_usuario_id, dispositivo = null, red = null
       where v.reporte_id = p_reporte_id and v.dispositivo = p_dispositivo;
   end if;
 

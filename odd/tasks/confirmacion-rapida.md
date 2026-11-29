@@ -18,7 +18,7 @@ Diseño aprobado: https://claude.ai/artifact/8j5cubw9KxE9AxdUnb4bwD
 - T3 (tarjeta de la ficha y hoja de notificación) — S2-S6, S8 — inline — done; Vitest; navegador en teléfono y escritorio
 - T4 (listado y mapa) — S7 — inline — done; Vitest; popup probado en Chrome aislado; listado y mapa en teléfono y escritorio
 - T5 (verificación independiente por migración y permisos, ítem 2) — S1-S8 — delegada — done; sin bloqueos; B1-B4, O2, O3, O6, O7, O8 y O9 corregidos, O5 en parte
-- T6 (Sigue igual sin cuenta y puntos, ítem 2) — S1, S4 — inline — done; RED con la versión anterior, GREEN; Vitest; verificación independiente pendiente
+- T6 (Sigue igual sin cuenta y puntos, ítem 2) — S1, S4 — inline — done; RED con la versión anterior, GREEN; Vitest; navegador; verificación independiente: bugs 1-4 y sugerencias e y f corregidos, d en parte
 
 ## Log
 L1 — Pedido: «si, vamos con la tabla propia diseñalo primero con claude code como seria, me interesa ver tanto en telefono como en escritorio»; luego «evaluemos luego como esta el sistema de puntos y que es mejor, ahora centremos en este diseño, aca en esta tarjeta mostra directamente x vecinos dicen que esta igual.»; «no, contalos todos no excluyas a ninguno»; aprobación del diseño e implementación en worktree desde main: «si».
@@ -27,3 +27,4 @@ L3 — Verificación independiente: sin bloqueos de permisos. Corregido: tarjeta
 L4 — Prueba visual con `next dev` y la base local (390×844 y 1280×900): ficha, ingreso, hoja, listado y popup (Pendiente y Tomado por Defensoría), sin errores de consola ni restos en la base.
 L5 — 2026-11-29, pedido: «esto saca» (captura de «Límites de barrios: …»). Se quitó la atribución ODbL del popup del mapa; sigue en la ficha y en la bandeja de Defensoría.
 L6 — 2026-11-29: «no es necesario iniciar sesion para votar sigue igual, para marcar como reparado si»; «pero si la persona que vota como sigue igual tiene sesion iniciada hay que sumarle puntos»; «que la persona sin cuenta tmb pueda votar como que esta reparado, como podemos hacer eso» (pregunta: se propone, sin implementar).
+L7 — Verificación independiente de T6 (Sigue igual sin cuenta y puntos): sin doble acreditación. Corregido: falla de Auth tomada como visitante, IPv6 sin prefijo, aviso de correo sin confirmar, operador en dispositivo que ya verificó, cookie al deshacer y red al pasar a la cuenta. Sin cambiar: (a) verificar con cuenta, salir y verificar sin ella cuenta dos veces; (b) dispositivo compartido; (c) el tope cuenta filas vivas; (d) la red se purga solo al registrar. Correcciones sin segunda verificación independiente.

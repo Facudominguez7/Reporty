@@ -1,6 +1,7 @@
 "use server"
 
 import { cookies, headers } from "next/headers"
+import { isAuthSessionMissingError, type AuthError } from "@supabase/supabase-js"
 import { z } from "zod"
 
 import { esRolOperador, getUserRoleContext } from "@/lib/authz/roles"
@@ -18,6 +19,11 @@ import { createClient } from "@/utils/supabase/server"
 
 const esquemaReporteId = z.number().int().positive()
 
+/** Distingue no tener sesión vigente de una falla transitoria de Supabase Auth. */
+function noHaySesion(error: AuthError): boolean {
+  return isAuthSessionMissingError(error) || [400, 401, 403, 404].includes(error.status ?? 0)
+}
+
 /**
  * Valida el id y quién verifica, y recién entonces ejecuta con service_role. Una cuenta
  * habilitada verifica como tal; sin sesión, como invitado o con el correo sin confirmar cuenta el
@@ -25,20 +31,23 @@ const esquemaReporteId = z.number().int().positive()
  */
 async function conVecino(
   reporteId: number,
+  dispositivoDe: (almacen: Awaited<ReturnType<typeof cookies>>) => string | null,
   ejecutar: (id: number, vecino: VecinoSigueIgual) => Promise<ResultadoSigueIgual>,
 ): Promise<ResultadoSigueIgual> {
   const id = esquemaReporteId.safeParse(reporteId)
   if (!id.success) return { success: false, error: "Reporte inválido." }
   try {
     const supabase = await createClient()
-    const { data: { user } } = await supabase.auth.getUser()
+    const { data: { user }, error: errorSesion } = await supabase.auth.getUser()
+    // Una falla de Auth no es «sin sesión»: el operador escribiría y la cuenta votaría sin su punto.
+    if (errorSesion && !noHaySesion(errorSesion)) throw errorSesion
     const rol = user ? await getUserRoleContext(supabase, user.id) : null
     // Sin el rol no se sabe si es un operador: no se escribe.
     if (rol?.error || (user && esRolOperador(rol?.data?.roleId))) return { success: false, error: MENSAJE_CUENTA_SIGUE_IGUAL }
     const almacen = await cookies()
     const vecino: VecinoSigueIgual = user && puedeInformarReparacion(user, rol?.data?.roleId)
       ? { usuarioId: user.id, dispositivo: leerDispositivo(almacen) }
-      : { usuarioId: null, dispositivo: obtenerOCrearDispositivo(almacen) }
+      : { usuarioId: null, dispositivo: dispositivoDe(almacen) }
     return await ejecutar(id.data, vecino)
   } catch (error) {
     console.error("Error en «Sigue igual»:", error)
@@ -53,7 +62,7 @@ async function conVecino(
  * @param reporteId - Reporte que la persona está viendo.
  */
 export async function registrarSigueIgualAction(reporteId: number) {
-  return conVecino(reporteId, async (id, vecino) =>
+  return conVecino(reporteId, obtenerOCrearDispositivo, async (id, vecino) =>
     registrarSigueIgualWorkflow(createAdminClient(), id, vecino, hashDeRed(await headers())))
 }
 
@@ -63,5 +72,5 @@ export async function registrarSigueIgualAction(reporteId: number) {
  * @param reporteId - Reporte verificado.
  */
 export async function deshacerSigueIgualAction(reporteId: number) {
-  return conVecino(reporteId, (id, vecino) => deshacerSigueIgualWorkflow(createAdminClient(), id, vecino))
+  return conVecino(reporteId, leerDispositivo, (id, vecino) => deshacerSigueIgualWorkflow(createAdminClient(), id, vecino))
 }

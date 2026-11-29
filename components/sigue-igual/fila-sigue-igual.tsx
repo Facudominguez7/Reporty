@@ -36,7 +36,7 @@ export function BotonesFilaSigueIgual({ control, hrefReparado }: BotonesSigueIgu
       </p>
       {/* Anuncia solo lo que hizo la persona, no la carga de cada tarjeta. */}
       <span role="status" className="sr-only">{control.recienVerificado && estado ? `Gracias por verificarlo. ${textoVecinos(estado.vecinos)}` : ""}</span>
-      {verificado ? (
+      {estado?.participacion === "no" ? null : verificado ? (
         <div className="flex min-h-11 items-center justify-between gap-2">
           <span className="inline-flex items-center gap-1.5 text-sm font-medium text-primary">
             <CircleCheck className="size-4 shrink-0" aria-hidden="true" />
@@ -46,7 +46,7 @@ export function BotonesFilaSigueIgual({ control, hrefReparado }: BotonesSigueIgu
             Deshacer
           </Button>
         </div>
-      ) : estado?.participacion === "no" ? null : (
+      ) : (
         <div className="flex gap-2">
           <Button type="button" variant="outline" className="min-h-11 min-w-0 flex-1 px-2" aria-disabled={control.guardando} onClick={() => void conFoco(control.verificar)}>
             Sigue igual

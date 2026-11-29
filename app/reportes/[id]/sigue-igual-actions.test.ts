@@ -1,3 +1,4 @@
+import { AuthRetryableFetchError, AuthSessionMissingError } from "@supabase/supabase-js"
 import { beforeEach, describe, expect, it, vi } from "vitest"
 
 const mocks = vi.hoisted(() => ({ getUser: vi.fn(), rol: vi.fn(), single: vi.fn(), rpc: vi.fn(), cookies: new Map<string, string>() }))
@@ -52,6 +53,24 @@ describe("acciones «Sigue igual»", () => {
     expect([...mocks.cookies.values()]).not.toContain(p_dispositivo)
     await deshacerSigueIgualAction(7)
     expect(mocks.rpc).toHaveBeenLastCalledWith("deshacer_sigue_igual", { p_reporte_id: 7, p_usuario_id: null, p_dispositivo })
+  })
+
+  it("una falla de Auth no se toma como visitante", async () => {
+    mocks.getUser.mockResolvedValue({ data: { user: null }, error: new AuthRetryableFetchError("caída", 503) })
+    for (const accion of [registrarSigueIgualAction, deshacerSigueIgualAction]) expect((await accion(7)).success).toBe(false)
+    expect(mocks.rpc).not.toHaveBeenCalled()
+    expect(mocks.cookies.size).toBe(0)
+  })
+
+  it("sin sesión verifica aunque Auth informe que falta", async () => {
+    mocks.getUser.mockResolvedValue({ data: { user: null }, error: new AuthSessionMissingError() })
+    expect((await registrarSigueIgualAction(7)).success).toBe(true)
+  })
+
+  it("deshacer sin haber verificado no crea la cookie", async () => {
+    mocks.getUser.mockResolvedValue({ data: { user: null } })
+    await deshacerSigueIgualAction(7)
+    expect(mocks.cookies.size).toBe(0)
   })
 
   it("el operador no verifica", async () => {

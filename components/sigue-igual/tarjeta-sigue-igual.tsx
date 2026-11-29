@@ -27,11 +27,17 @@ export function enlaceReparadoSinCuenta(
 
 /** Título y detalle de la tarjeta según lo que ya hizo la persona. */
 function textosTarjeta(estado: EstadoSigueIgual, recienVerificado: boolean): [string, string] {
+  if (estado.participacion === "no") return [textoVecinos(estado.vecinos), "Según quienes pasaron por ahí"]
   if (estado.disponibleDesde && recienVerificado) return [textoVecinos(estado.vecinos), "Gracias por verificarlo"]
   if (estado.disponibleDesde) {
     return ["Ya dijiste que sigue igual", `Podés volver a verificarlo el ${diaYMes(estado.disponibleDesde)}`]
   }
-  if (estado.participacion === "no") return [textoVecinos(estado.vecinos), "Según quienes pasaron por ahí"]
+  if (estado.participacion === "confirmar") {
+    return [
+      estado.vecinos > 0 ? textoVecinos(estado.vecinos) : "¿Cómo está hoy?",
+      "Para informar que está reparado, confirmá tu correo",
+    ]
+  }
   if (estado.vecinos > 0) return [textoVecinos(estado.vecinos), "¿Cómo está hoy?"]
   return ["¿Cómo está hoy?", "Todavía nadie lo verificó. ¿Pasaste por ahí?"]
 }
@@ -57,7 +63,7 @@ export function TarjetaSigueIgual({
   const { estado } = control
   if (!estado) return null
 
-  const verificado = Boolean(estado.disponibleDesde)
+  const verificado = estado.participacion !== "no" && Boolean(estado.disponibleDesde)
   const [titulo, detalle] = textosTarjeta(estado, control.recienVerificado)
 
   return (
@@ -171,6 +177,9 @@ export function HojaSigueIgual({
               : textoVecinos(estado.vecinos)}
         </p>
       </div>
+      {estado.participacion === "confirmar" && (
+        <p className="text-sm text-muted-foreground">Para informar que está reparado, confirmá tu correo.</p>
+      )}
       {estado.participacion !== "no" && !verificado && (
         <Button type="button" variant="outline" size="lg" className="min-h-[3.25rem] text-base" aria-disabled={control.guardando} onClick={() => void control.verificar().then(() => resumen.current?.focus())}>
           Sigue igual

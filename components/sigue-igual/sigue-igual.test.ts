@@ -57,6 +57,14 @@ describe("tarjeta de la ficha", () => {
     expect(hoja(visitante, null, href)).toContain(`href="${href}"`)
   })
 
+  it("el operador no ve botones aunque su dispositivo haya verificado sin sesión", () => {
+    const operador = control({ participacion: "no", disponibleDesde: hasta })
+    for (const html of [fila(operador), tarjeta(operador, null)]) {
+      expect(html).not.toContain("Deshacer")
+      expect(html).not.toContain("ijiste que sigue igual")
+    }
+  })
+
   it("no ofrece ingresar para reparar si no acepta fotos o ya tiene cuenta", () => {
     expect(enlaceReparadoSinCuenta(7, control({ participacion: "ingresar" }).estado, false)).toBeNull()
     expect(enlaceReparadoSinCuenta(7, control({ participacion: "si" }).estado, true)).toBeNull()
@@ -66,7 +74,9 @@ describe("tarjeta de la ficha", () => {
   it("con el correo sin confirmar solo puede decir que sigue igual", () => {
     const html = tarjeta(control({ participacion: "confirmar" }), null)
     expect(html).toContain("Sigue igual")
-    expect(html).not.toContain("Está reparado")
+    expect(html).not.toContain(">Está reparado")
+    expect(html).toContain("confirmá tu correo")
+    expect(hoja(control({ participacion: "confirmar" }), null)).toContain("confirmá tu correo")
     expect(fila(control({ participacion: "confirmar" }))).not.toContain("Está reparado")
   })
 

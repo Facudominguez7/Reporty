@@ -4,6 +4,7 @@
  */
 import "server-only"
 
+import { isIPv6 } from "node:net"
 import { createHash, randomUUID } from "node:crypto"
 
 import { hashClientIp } from "@/lib/security/report-submission-guard.server"
@@ -50,6 +51,22 @@ export function obtenerOCrearDispositivo(cookies: AlmacenEscritura): string {
 }
 
 /**
+ * Deja una IPv6 en su prefijo /64, que es lo que recibe cada conexión: con la dirección entera
+ * alcanzaría con rotarla para evitar el tope. Una IPv4 queda igual.
+ */
+function prefijoDeRed(ip: string): string {
+  if (!isIPv6(ip)) return ip
+  const sinZona = ip.split("%", 1)[0].toLowerCase()
+  const [inicio, fin] = sinZona.split("::")
+  const izquierda = inicio ? inicio.split(":") : []
+  const derecha = fin ? fin.split(":") : []
+  // IPv4 incrustada (`::ffff:1.2.3.4`): identifica a una sola conexión.
+  if (sinZona.includes(".")) return sinZona.slice(sinZona.lastIndexOf(":") + 1)
+  const ceros = fin === undefined ? [] : Array<string>(8 - izquierda.length - derecha.length).fill("0")
+  return [...izquierda, ...ceros, ...derecha].slice(0, 4).map((grupo) => parseInt(grupo, 16).toString(16)).join(":")
+}
+
+/**
  * Hash de la red del pedido. En Cloudflare usa `CF-Connecting-IP`, que el cliente no puede
  * falsificar: el primer valor de `X-Forwarded-For` sí lo puede elegir.
  *
@@ -57,5 +74,5 @@ export function obtenerOCrearDispositivo(cookies: AlmacenEscritura): string {
  */
 export function hashDeRed(cabeceras: Headers): string {
   const ip = cabeceras.get("cf-connecting-ip")?.trim()
-  return hashClientIp(ip ? new Headers({ "x-forwarded-for": ip }) : cabeceras)
+  return hashClientIp(ip ? new Headers({ "x-forwarded-for": prefijoDeRed(ip) }) : cabeceras)
 }

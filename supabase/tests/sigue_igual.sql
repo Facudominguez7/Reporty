@@ -107,6 +107,7 @@ select pg_temp.exigir((select deshecha and vecinos = 1 from sin_cuenta, public.d
 select pg_temp.exigir((select disponible_desde is not null from sin_cuenta, public.estado_sigue_igual(array[-928501]::bigint[],'10000000-0000-0000-0000-000000028502',d1)), 'al ingresar ve lo que verificó sin cuenta');
 select pg_temp.exigir((select not registrada and vecinos = 1 and puntos = 0 from sin_cuenta, public.registrar_sigue_igual(-928501,'10000000-0000-0000-0000-000000028502',d1,red)), 'lo verificado sin cuenta pasa a la cuenta');
 select pg_temp.exigir((select disponible_desde is null from sin_cuenta, public.estado_sigue_igual(array[-928501]::bigint[],null,d1)), 'el dispositivo ya no la tiene');
+select pg_temp.exigir((select red is null and puntos = 0 from public.verificaciones_sigue_igual where reporte_id = -928501 and usuario_id = '10000000-0000-0000-0000-000000028502'), 'la cuenta no conserva la red');
 select pg_temp.exigir(pg_temp.rechaza('select public.registrar_sigue_igual(-928501,null,null,null)','PSI02'), 'alguien tiene que verificar');
 select pg_temp.exigir(pg_temp.rechaza(format('select public.registrar_sigue_igual(-928501,null,%L,null)', d1),'PSI02'), 'sin cuenta exige la red') from sin_cuenta;
 select pg_temp.exigir(pg_temp.rechaza(format('select public.registrar_sigue_igual(-928501,null,%L,%L)', 'cualquiera', red),'23514'), 'el dispositivo es un hash') from sin_cuenta;

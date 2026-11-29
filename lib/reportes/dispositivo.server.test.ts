@@ -31,3 +31,12 @@ it("la red de Cloudflare manda sobre una cabecera falsificable", () => {
   expect(hashDeRed(new Headers({ ...real, "x-forwarded-for": "9.9.9.9" }))).toBe(hashDeRed(new Headers(real)))
   expect(hashDeRed(new Headers({ "x-forwarded-for": "2.2.2.2" }))).not.toBe(hashDeRed(new Headers(real)))
 })
+
+it("una IPv6 cuenta por su prefijo /64", () => {
+  const red = (ip: string) => hashDeRed(new Headers({ "cf-connecting-ip": ip }))
+  expect(red("2800:40:1:2:aaaa::1")).toBe(red("2800:0040:0001:0002::ffff"))
+  expect(red("2800:40:1:2::1")).not.toBe(red("2800:40:1:3::1"))
+  expect(red("2800::1")).toBe(red("2800:0:0:0:9::"))
+  expect(red("::ffff:1.2.3.4")).toBe(red("1.2.3.4"))
+  expect(red("1.2.3.4")).not.toBe(red("1.2.3.5"))
+})
