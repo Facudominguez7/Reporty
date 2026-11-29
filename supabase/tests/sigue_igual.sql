@@ -151,6 +151,12 @@ select pg_temp.exigir((select not registrada and opinion = 'igual' and reparados
 -- Vencida, el mismo dispositivo opina por ese vecino: no es otro.
 reset role; update public.verificaciones_sigue_igual set created_at = now() - interval '9 days' where reporte_id = -928501 and dispositivo = (select d2 from sin_cuenta); set local role service_role;
 select pg_temp.exigir((select registrada and vecinos = 1 and reparados = 1 from sin_cuenta, public.registrar_sigue_igual(-928501,null,d2,red,'reparado')), 'vencida, actualiza la opinión del mismo vecino');
+-- La cuenta opinó hace más de 7 días en d1 y hoy en d2: d1 sin sesión no pisa su opinión vigente.
+reset role; delete from public.verificaciones_sigue_igual where reporte_id = -928501; set local role service_role;
+select public.registrar_sigue_igual(-928501,'10000000-0000-0000-0000-000000028502',d1,red,'igual') from sin_cuenta;
+reset role; update public.verificaciones_sigue_igual set created_at = now() - interval '8 days' where reporte_id = -928501; set local role service_role;
+select public.registrar_sigue_igual(-928501,'10000000-0000-0000-0000-000000028502',d2,red,'igual') from sin_cuenta;
+select pg_temp.exigir((select not registrada and vecinos = 1 and reparados = 0 and opinion = 'igual' and not deshacible from sin_cuenta, public.registrar_sigue_igual(-928501,null,d1,red,'reparado')), 'sin sesión no pisa la opinión vigente de la cuenta en otro dispositivo');
 reset role; delete from public.verificaciones_sigue_igual where reporte_id = -928501; set local role service_role;
 -- Tope: 30 por red y hora; una red de hace más de un día se borra.
 reset role;

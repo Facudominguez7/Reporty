@@ -84,7 +84,7 @@ export async function registrarSigueIgualWorkflow(
 }
 
 /**
- * Deshace la verificación vigente de la persona; si no hay ninguna no cambia nada.
+ * Deshace la verificación vigente de la persona; si no hay ninguna, avisa.
  *
  * @param servicio - Cliente de service_role.
  * @param reporteId - Reporte verificado.
@@ -101,8 +101,10 @@ export async function deshacerSigueIgualWorkflow(
       p_usuario_id: vecino.usuarioId,
       p_dispositivo: vecino.dispositivo,
     })
-    .single<{ vecinos: number; reparados: number }>()
+    .single<{ deshecha: boolean; vecinos: number; reparados: number }>()
   if (error) return { success: false, error: mensajeDeError(error) }
+  // Por ejemplo, se cerró la sesión en otra pestaña: la verificación de la cuenta sigue en pie.
+  if (!data.deshecha) return { success: false, error: "No había nada para deshacer. Actualizá la página." }
   return { success: true, data: { vecinos: data.vecinos, reparados: data.reparados, opinion: null, disponibleDesde: null, puntos: 0, deshacible: true } }
 }
 

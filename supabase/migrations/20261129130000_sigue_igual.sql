@@ -38,6 +38,16 @@ revoke all on public.verificaciones_sigue_igual from public, anon, authenticated
 grant select, insert, delete on public.verificaciones_sigue_igual to service_role;
 revoke all on sequence public.verificaciones_sigue_igual_id_seq from public, anon, authenticated;
 
+/** Cuenta con la que un dispositivo verificó el reporte por última vez; `null` si nunca lo hizo. */
+create function private.cuenta_de_dispositivo(p_reporte_id bigint, p_dispositivo text)
+returns uuid language sql stable security definer set search_path = '' as $$
+  select c.usuario_id from public.verificaciones_sigue_igual c
+  where c.reporte_id = p_reporte_id and c.dispositivo = p_dispositivo and c.usuario_id is not null
+  order by c.created_at desc, c.id desc limit 1
+$$;
+comment on function private.cuenta_de_dispositivo(bigint, text) is
+'Cuenta por la que opina un dispositivo sin sesión en un reporte.';
+
 /**
  * Opiniones de un reporte, sin límite de tiempo: de cada vecino vale la última. Un vecino es una
  * cuenta, o un dispositivo que nunca lo verificó con una; si lo hizo, opina por esa cuenta.
@@ -74,6 +84,7 @@ language sql stable security definer set search_path = '' as $$
   from public.verificaciones_sigue_igual v
   where v.reporte_id = p_reporte_id
     and case when p_usuario_id is null then v.dispositivo = p_dispositivo
+        or v.usuario_id = private.cuenta_de_dispositivo(p_reporte_id, p_dispositivo)
       else v.usuario_id = p_usuario_id or (v.usuario_id is null and v.dispositivo = p_dispositivo) end
     and v.created_at > clock_timestamp() - interval '7 days'
   order by v.created_at desc, v.id desc limit 1
@@ -149,7 +160,8 @@ begin
 
   select * into v_actual from public.verificaciones_sigue_igual v
     where v.reporte_id = p_reporte_id
-      and case when p_usuario_id is null then v.dispositivo = p_dispositivo else v.usuario_id = p_usuario_id end
+      and case when p_usuario_id is null then v.dispositivo = p_dispositivo
+        or v.usuario_id = private.cuenta_de_dispositivo(p_reporte_id, p_dispositivo) else v.usuario_id = p_usuario_id end
       and v.created_at > clock_timestamp() - interval '7 days'
     order by v.created_at desc, v.id desc limit 1;
   if found then
@@ -236,7 +248,7 @@ $$;
 comment on function public.estado_sigue_igual(bigint[], uuid, text) is
 'Vecinos que dijeron que cada reporte sigue igual y disponibilidad de la cuenta o el dispositivo.';
 
-revoke all on function private.opiniones_sigue_igual(bigint), private.vigente_sigue_igual(bigint, uuid, text), private.preparar_sigue_igual(bigint, uuid, text),
+revoke all on function private.cuenta_de_dispositivo(bigint, text), private.opiniones_sigue_igual(bigint), private.vigente_sigue_igual(bigint, uuid, text), private.preparar_sigue_igual(bigint, uuid, text),
   public.registrar_sigue_igual(bigint, uuid, text, text, text), public.deshacer_sigue_igual(bigint, uuid, text),
   public.estado_sigue_igual(bigint[], uuid, text)
   from public, anon, authenticated, service_role;

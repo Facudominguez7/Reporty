@@ -26,7 +26,7 @@ describe("acciones «Sigue igual»", () => {
     mocks.getUser.mockResolvedValue({ data: { user: cuenta } })
     mocks.rol.mockResolvedValue({ data: { roleId: 2 }, error: null })
     mocks.rpc.mockReturnValue({ single: mocks.single })
-    mocks.single.mockResolvedValue({ data: { vecinos: 5, reparados: 1, opinion: "igual", disponible_desde: "2026-12-06T12:00:00Z", puntos: 1, deshacible: true }, error: null })
+    mocks.single.mockResolvedValue({ data: { deshecha: true, vecinos: 5, reparados: 1, opinion: "igual", disponible_desde: "2026-12-06T12:00:00Z", puntos: 1, deshacible: true }, error: null })
   })
 
   it("con cuenta registra y deshace con la sesión, e informa el punto", async () => {
@@ -72,6 +72,11 @@ describe("acciones «Sigue igual»", () => {
     mocks.getUser.mockResolvedValue({ data: { user: null } })
     await deshacerSigueIgualAction(7)
     expect(mocks.cookies.size).toBe(0)
+  })
+
+  it("no da por deshecha una verificación que sigue en pie", async () => {
+    mocks.single.mockResolvedValue({ data: { deshecha: false, vecinos: 1, reparados: 0 }, error: null })
+    expect(await deshacerSigueIgualAction(7)).toEqual({ success: false, error: expect.stringContaining("Actualizá la página") })
   })
 
   it("el operador no verifica", async () => {
