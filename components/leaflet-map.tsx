@@ -25,6 +25,8 @@ import {
   POSADAS_BOUNDS,
 } from "@/lib/map/initial-view"
 import { formatearFechaArgentina } from "@/lib/fechas/fecha-base"
+import { crearPopupsSigueIgual, huecoSigueIgual } from "@/components/sigue-igual/popup-sigue-igual"
+import { aceptaSigueIgual } from "@/lib/reportes/sigue-igual"
 import { ZOOM_FOCO_REPORTE, type FocoReporte } from "@/lib/map/foco-reporte"
 import { debeCentrarEnPersona, debeEncuadrarRadio } from "@/lib/map/ubicacion-al-abrir"
 import { ATRIBUCION_BARRIOS } from "@/lib/territorio/barrios"
@@ -359,6 +361,7 @@ const createPopupContent = (
       </div>
       ${report.barrio ? `<p style="margin:8px 0 0;font-size:10px;line-height:1.35;color:var(--muted-foreground);">Límites de barrios: ${escapeHtml(ATRIBUCION_BARRIOS)}</p>` : ""}
     </a>
+    ${aceptaSigueIgual(report.estadoId) ? huecoSigueIgual(report.id, report.estadoId === REPORT_STATE_IDS.PENDIENTE) : ""}
   `
 }
 
@@ -613,12 +616,17 @@ export default function LeafletMap({ reports, mascotas = [], onSeleccionarReport
     // La vista inicial ya toca el límite norte: con los límites activos Leaflet no puede
     // desplazar el mapa para mostrar un popup alto. Se liberan mientras hay uno abierto y,
     // al cerrarlo, el mapa vuelve dentro de la ciudad.
+    const popupsSigueIgual = crearPopupsSigueIgual()
     map.on("popupopen", (evento) => {
       map.setMaxBounds(L.latLngBounds([]))
       evento.popup.update()
+      popupsSigueIgual.abrir(evento.popup)
       reajustarPopupAlCargarImagenes(evento)
     })
-    map.on("popupclose", () => map.setMaxBounds(limitesCiudad))
+    map.on("popupclose", () => {
+      popupsSigueIgual.cerrar()
+      map.setMaxBounds(limitesCiudad)
+    })
 
     map.on("zoomend", () => {
       if (map.getZoom() < MAP_MAX_ZOOM) return
@@ -654,6 +662,7 @@ export default function LeafletMap({ reports, mascotas = [], onSeleccionarReport
       seleccionDibujadaRef.current = null
       focoPendienteRef.current = null
 
+      popupsSigueIgual.cerrar()
       map.remove()
       mapRef.current = null
       hasInitialViewRef.current = false

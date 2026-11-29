@@ -90,6 +90,9 @@ import { calcularSenalNoExiste } from "@/lib/reportes/senal-no-existe";
 import { ContenidoUbicacion, FranjaUbicacion } from "@/components/report-detail/ubicacion-reporte";
 import { urlMapaConFoco } from "@/lib/map/foco-reporte";
 import type { SeccionReparacionVista } from "@/lib/use-cases/reportes/evidencia-reparacion-detalle.server";
+import { HojaSigueIgual, TarjetaSigueIgual } from "@/components/sigue-igual/tarjeta-sigue-igual";
+import { useSigueIgual } from "@/components/sigue-igual/use-sigue-igual";
+import { leerAccionRapida, type EstadoSigueIgual } from "@/lib/reportes/sigue-igual";
 import { AdminInlineField, AdminReportEditActions, AdminReportPhotoControls, type AdminReportPhotoDraft } from "./admin-report-editor";
 import { ReportContactActions, CONTACT_DISCLAIMER } from "@/components/report-contact-actions";
 import { buildReportShareData, shareReport } from "@/lib/share/share-report";
@@ -218,7 +221,26 @@ export type ReporteDetalleInicial = {
    * Se calcula en el servidor; `null` cuando no hay nada que mostrar (S10, S11).
    */
   evidenciaReparacion?: SeccionReparacionVista | null;
+  /** «Sigue igual» de un reporte abierto (#285); `null` si está cerrado o no se pudo leer. */
+  sigueIgual?: EstadoSigueIgual | null;
 };
+
+/** Hojas inferiores de la ficha: una sola abierta a la vez. */
+type HojaFicha = ClaveAccionFlotante | "contactos" | "ubicacion" | "verificar";
+
+/**
+ * Hoja que abre un enlace con `?accion=` (tarjetas, mapa y notificaciones). Quien no puede
+ * informar la reparación ve la de verificación, que lo invita a ingresar.
+ */
+function hojaInicial(
+  accion: ReturnType<typeof leerAccionRapida>,
+  evidencia: SeccionReparacionVista | null,
+  sigueIgual: EstadoSigueIgual | null,
+): HojaFicha | null {
+  if (!accion) return null;
+  if (evidencia?.evidencia || (accion === "reparado" && evidencia?.puedeInformar)) return "reparacion";
+  return sigueIgual ? "verificar" : null;
+}
 
 /**
  * Detalle completo de un reporte: estado, prioridad, ubicación, descripción, imágenes,
@@ -245,6 +267,7 @@ export function ReporteDetalleClient({
   /** Número de reclamo cuando la Defensoría tomó el reporte (S9); null si no hay. */
   numeroReclamoDefensoria = null,
   evidenciaReparacion = null,
+  sigueIgual = null,
 }: ReporteDetalleInicial) {
   const router = useRouter();
   const searchParams = useSearchParams();
@@ -265,7 +288,11 @@ export function ReporteDetalleClient({
   const [selectedPhoto, setSelectedPhoto] = useState<{ src: string; alt: string } | null>(null);
   // Hoja inferior abierta desde el botón flotante: una sola a la vez (S13, S18).
   // La ubicación tiene hoja propia pero no acción flotante: la abre la franja de ubicación.
-  const [hojaAbierta, setHojaAbierta] = useState<ClaveAccionFlotante | "contactos" | "ubicacion" | null>(null);
+  const [hojaAbierta, setHojaAbierta] = useState<HojaFicha | null>(
+    hojaInicial(leerAccionRapida(searchParams.get("accion")), evidenciaReparacion, sigueIgual),
+  );
+  const [estadoSigueIgual, setEstadoSigueIgual] = useState(sigueIgual);
+  const controlSigueIgual = useSigueIgual(reporte?.id ?? 0, estadoSigueIgual, setEstadoSigueIgual);
   // El menú flotante lo controla la ficha para poder cerrarlo antes de abrir una hoja.
   const [menuFlotanteAbierto, setMenuFlotanteAbierto] = useState(false);
   // Botón que abrió la hoja: recibe el foco cuando el Drawer se cierra.
@@ -711,7 +738,7 @@ export function ReporteDetalleClient({
    * Abre una hoja recordando el botón que la originó y cerrando antes el menú flotante:
    * nunca queda un menú desplegado detrás del velo y el foco vuelve a un control real.
    */
-  const abrirHoja = (hoja: ClaveAccionFlotante | "contactos" | "ubicacion", disparador: HTMLElement | null) => {
+  const abrirHoja = (hoja: HojaFicha, disparador: HTMLElement | null) => {
     setDisparadorHoja(disparador);
     setMenuFlotanteAbierto(false);
     setHojaAbierta(hoja);
@@ -772,7 +799,13 @@ export function ReporteDetalleClient({
             direccion={reporte.direccion}
             onVerUbicacion={(disparador) => abrirHoja("ubicacion", disparador)}
           />
-          {evidenciaReparacion && (
+          {estadoSigueIgual && !evidenciaReparacion?.evidencia ? (
+            <TarjetaSigueIgual
+              reporteId={reporte.id}
+              control={controlSigueIgual}
+              onReparado={evidenciaReparacion?.puedeInformar ? (disparador) => abrirHoja("reparacion", disparador) : null}
+            />
+          ) : evidenciaReparacion && (
             <ResumenReparacion
               seccion={evidenciaReparacion}
               onVer={(disparador) => abrirHoja("reparacion", disparador)}
@@ -1390,6 +1423,23 @@ export function ReporteDetalleClient({
             acciones={accionesReparacion}
           />
         ) : null}
+      </HojaReporte>
+
+      <HojaReporte
+        abierta={hojaAbierta === "verificar"}
+        disparador={disparadorHoja}
+        cambiandoAbierta={(abierta) => setHojaAbierta(abierta ? "verificar" : null)}
+        titulo="¿Cómo está hoy?"
+        descripcion="Elegí una opción solo si lo estás viendo."
+        etiquetaCerrar="Cerrar la hoja de verificación"
+      >
+        <HojaSigueIgual
+          reporteId={reporte.id}
+          titulo={reporte.titulo}
+          control={controlSigueIgual}
+          onReparado={evidenciaReparacion?.puedeInformar ? () => abrirHoja("reparacion", null) : null}
+          onCerrar={() => setHojaAbierta(null)}
+        />
       </HojaReporte>
 
       <HojaReporte

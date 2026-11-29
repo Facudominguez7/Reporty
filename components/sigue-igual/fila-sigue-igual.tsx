@@ -1,0 +1,90 @@
+"use client"
+
+import { useEffect, useState } from "react"
+import { CircleCheck } from "lucide-react"
+
+import { Button } from "@/components/ui/button"
+import { enlaceAccionRapida, enlaceIngresar, textoVecinos, type EstadoSigueIgual } from "@/lib/reportes/sigue-igual"
+import { leerEstadoSigueIgual } from "@/lib/reportes/sigue-igual-cliente"
+
+import { useSigueIgual, type ControlSigueIgual } from "./use-sigue-igual"
+
+type BotonesSigueIgualProps = {
+  control: ControlSigueIgual
+  /** Enlace a la foto de reparación; `null` si el reporte no la acepta. */
+  hrefReparado: string | null
+}
+
+/** Contenido de la fila, sin lecturas: la cantidad de vecinos y los botones. */
+export function BotonesFilaSigueIgual({ control, hrefReparado }: BotonesSigueIgualProps) {
+  const { estado } = control
+  const verificado = Boolean(estado?.disponibleDesde)
+
+  return (
+    <div className="flex min-h-[5.25rem] flex-col justify-between gap-2 border-t border-border/70 pt-2.5">
+      <p role="status" className="!m-0 min-h-4 text-xs leading-4 text-muted-foreground">
+        {estado ? textoVecinos(estado.vecinos) : ""}
+      </p>
+      {verificado ? (
+        <div className="flex min-h-11 items-center justify-between gap-2">
+          <span className="inline-flex items-center gap-1.5 text-sm font-medium text-primary">
+            <CircleCheck className="size-4 shrink-0" aria-hidden="true" />
+            Dijiste que sigue igual
+          </span>
+          <Button type="button" variant="ghost" size="sm" className="min-h-11 shrink-0 px-3" disabled={control.guardando} onClick={control.deshacer}>
+            Deshacer
+          </Button>
+        </div>
+      ) : estado?.participacion === "no" ? null : (
+        <div className="flex gap-2">
+          <Button type="button" variant="outline" className="min-h-11 min-w-0 flex-1 px-2" disabled={control.guardando} onClick={control.verificar}>
+            Sigue igual
+          </Button>
+          {hrefReparado && (
+            <Button asChild variant="outline" className="min-h-11 min-w-0 flex-1 border-primary px-2 !text-primary">
+              <a href={estado?.participacion === "ingresar" ? enlaceIngresar(hrefReparado) : hrefReparado}>Está reparado</a>
+            </Button>
+          )}
+        </div>
+      )}
+    </div>
+  )
+}
+
+/**
+ * Fila de «Sigue igual» para la tarjeta del listado y el popup del mapa. Lee su estado al
+ * montarse y reserva su alto para que nada se mueva cuando llega.
+ *
+ * @param reporteId - Reporte abierto.
+ * @param aceptaReparacion - El reporte acepta una foto de reparación (Pendiente).
+ * @param returnTo - Listado al que vuelve la ficha, si corresponde.
+ */
+export function FilaSigueIgual({
+  reporteId,
+  aceptaReparacion,
+  returnTo,
+}: {
+  reporteId: number
+  aceptaReparacion: boolean
+  returnTo?: string
+}) {
+  const [estado, setEstado] = useState<EstadoSigueIgual | null>(null)
+  const control = useSigueIgual(reporteId, estado, setEstado)
+
+  useEffect(() => {
+    let vigente = true
+    void leerEstadoSigueIgual(reporteId).then((leido) => {
+      if (vigente && leido) setEstado(leido)
+    })
+    return () => {
+      vigente = false
+    }
+  }, [reporteId])
+
+  return (
+    <BotonesFilaSigueIgual
+      control={control}
+      hrefReparado={aceptaReparacion ? enlaceAccionRapida(reporteId, "reparado", returnTo) : null}
+    />
+  )
+}

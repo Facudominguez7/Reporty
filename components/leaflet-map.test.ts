@@ -117,7 +117,7 @@ describe("LeafletMap initial view", () => {
     const manejador = (nombre: string) => mocks.map.on.mock.calls.find(([evento]) => evento === nombre)?.[1] as (evento: unknown) => void
     const cargas: Array<() => void> = []
     const imagen = { complete: false, addEventListener: vi.fn((_: string, fn: () => void) => cargas.push(fn)) }
-    const popup = { update: vi.fn(), getElement: () => ({ querySelectorAll: () => [imagen] }) }
+    const popup = { update: vi.fn(), getElement: () => ({ querySelector: () => null, querySelectorAll: () => [imagen] }) }
 
     manejador("popupopen")({ popup })
     expect(mocks.map.setMaxBounds).toHaveBeenCalledOnce()

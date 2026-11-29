@@ -19,6 +19,9 @@ import { cuadrillasHabilitadas } from "@/lib/features";
 import { estadoFotografias, tieneRevisionRechazoPendiente } from "@/lib/moderation/estado-publico.server";
 import { obtenerSeccionReparacion } from "@/lib/use-cases/reportes/evidencia-reparacion-detalle.server";
 import { obtenerGestionOperativaDetalle } from "@/lib/use-cases/cuadrillas/detalle-operativo";
+import { leerSigueIgual, participacionSigueIgual } from "@/lib/use-cases/reportes/sigue-igual.server";
+import { aceptaSigueIgual, type EstadoSigueIgual } from "@/lib/reportes/sigue-igual";
+import { createAdminClient } from "@/utils/supabase/admin";
 import { ReporteDetalleClient, type ReporteDetalleInicial } from "./reporte-detalle-client";
 
 const SIN_REPORTE: ReporteDetalleInicial = {
@@ -37,7 +40,26 @@ const SIN_REPORTE: ReporteDetalleInicial = {
   esDefensoria: false,
   numeroReclamoDefensoria: null,
   evidenciaReparacion: null,
+  sigueIgual: null,
 };
+
+/**
+ * Lee «Sigue igual» de un reporte abierto. Nunca rompe la ficha: si falla, devuelve `null` y se
+ * muestra el resumen de reparación de siempre.
+ */
+async function cargarSigueIgual(
+  reporteId: number,
+  usuario: Parameters<typeof participacionSigueIgual>[0],
+  rolId: number | null,
+): Promise<EstadoSigueIgual | null> {
+  try {
+    const conteo = (await leerSigueIgual(createAdminClient(), [reporteId], usuario?.id ?? null))[reporteId];
+    return conteo ? { ...conteo, participacion: participacionSigueIgual(usuario, rolId) } : null;
+  } catch (error) {
+    console.error("Error al cargar las verificaciones del reporte:", error);
+    return null;
+  }
+}
 
 function parseReporteId(id: string) {
   if (!/^\d+$/.test(id)) return null;
@@ -160,7 +182,7 @@ async function cargarDetalle(id: string): Promise<ReporteDetalleInicial> {
         )
       : undefined;
 
-    const [[fotografiaPendiente, fotografiaAprobada, revisionEncontrada], evidenciaReparacion, numeroReclamoDefensoria] = encontrado
+    const [[fotografiaPendiente, fotografiaAprobada, revisionEncontrada], evidenciaReparacion, numeroReclamoDefensoria, sigueIgual] = encontrado
       ? await Promise.all([
           moderacionPromise,
           // La evidencia de reparación nunca rompe la ficha: si su lectura falla, la
@@ -175,8 +197,9 @@ async function cargarDetalle(id: string): Promise<ReporteDetalleInicial> {
           encontrado.estado_id !== REPORT_STATE_IDS.PENDIENTE && esAutor
             ? getNumeroReclamoDefensoria(supabase, encontrado.id)
             : null,
+          aceptaSigueIgual(encontrado.estado_id) ? cargarSigueIgual(encontrado.id, user, rolId) : null,
         ])
-      : [[false, false, false] as const, null, null];
+      : [[false, false, false] as const, null, null, null];
     // Solo un reporte abierto puede estar en revisión de rechazo.
     const revisionRechazoPendiente = cerrado ? false : revisionEncontrada;
 
@@ -198,6 +221,7 @@ async function cargarDetalle(id: string): Promise<ReporteDetalleInicial> {
       esDefensoria: rolesVisitante.esDefensoria,
       numeroReclamoDefensoria,
       evidenciaReparacion,
+      sigueIgual,
     };
   } catch (error) {
     unstable_rethrow(error);
