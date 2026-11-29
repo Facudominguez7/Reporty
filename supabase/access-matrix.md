@@ -93,7 +93,7 @@ Supabase anonymous users use the `authenticated` Postgres role, so a valid user 
 - `public.importar_barrios(jsonb, text, text, timestamptz, text, text)` is `SECURITY INVOKER`, executable only by `service_role`. It replaces every neighborhood in one transaction and records the import (source, version, source date, license, attribution). Called only by `scripts/territorio/importar-barrios.mjs`.
 - `public.barrios_de_reportes(bigint[])` is `SECURITY INVOKER`, executable by `anon` and `authenticated` (not `service_role`, which bypasses RLS). It returns the neighborhood of each report the caller can see under `reportes` RLS, up to 100 ids per call.
 - `territorio.barrio_de(geography)` is `SECURITY INVOKER` and read-only. The neighborhood is never stored in `reportes`.
-- Every screen that shows a neighborhood also shows the ODbL attribution (`components/territorio/atribucion-barrios.tsx`).
+- Screens that show a neighborhood also show the ODbL attribution, except the map popup (`components/territorio/atribucion-barrios.tsx`).
 
 ## Duplicate detection (migration `20261125140000_reportes_duplicados.sql`, issue #300)
 
