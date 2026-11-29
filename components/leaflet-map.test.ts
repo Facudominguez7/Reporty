@@ -117,7 +117,7 @@ describe("LeafletMap initial view", () => {
     const manejador = (nombre: string) => mocks.map.on.mock.calls.find(([evento]) => evento === nombre)?.[1] as (evento: unknown) => void
     const cargas: Array<() => void> = []
     const imagen = { complete: false, addEventListener: vi.fn((_: string, fn: () => void) => cargas.push(fn)) }
-    const popup = { update: vi.fn(), getElement: () => ({ querySelector: () => null, querySelectorAll: () => [imagen] }) }
+    const popup = { update: vi.fn(), getElement: () => ({ querySelectorAll: () => [imagen] }) }
 
     manejador("popupopen")({ popup })
     expect(mocks.map.setMaxBounds).toHaveBeenCalledOnce()
@@ -144,25 +144,6 @@ describe("LeafletMap initial view", () => {
     expect(popup).not.toContain("ODbL")
   })
 
-  it("renders escaped pet details inside a native detail link", () => {
-    render([])
-    // Rerender with a pet while the imperative map instance is active.
-    mocks.refIndex = 0
-    renderToStaticMarkup(createElement(LeafletMap, { reports: [], mascotas: [{ id: 9, species: "Gato <script>", description: `Blanca & "curiosa"`, status: "Encontrada", createdAt: "2026-01-02", phone: `123" onclick="x`, image: "javascript:alert(1)", coordinates: [-27.36, -55.89] }] }))
-    const popup = contenidoPopup(mocks.marker.bindPopup.mock.calls.at(-1)?.[0])
-    expect(popup.trim()).toMatch(/^<a href="\/mascotas\/9"[^>]*>[\s\S]*<\/a>$/)
-    expect(popup).toContain("display:block;min-width:250px")
-    expect(popup.match(/^\s*<a[^>]*>/)?.[0]).not.toMatch(/\b(?:tabindex|onclick|onkeydown)\s*=/i)
-    expect(popup).not.toContain("data-share-pet")
-    expect(popup).not.toContain("Ver ficha")
-    expect(popup).not.toContain("Compartir")
-    expect(popup).toContain("Encontrado")
-    expect(popup).toContain("Gato &lt;script&gt;")
-    expect(popup).toContain("Blanca &amp; &quot;curiosa&quot;")
-    expect(popup).not.toContain("javascript:")
-    expect(popup).not.toContain(`onclick="x`)
-  })
-
   it("keeps the incident marker click callback", () => {
     const select = vi.fn()
     renderToStaticMarkup(createElement(LeafletMap, { reports: [report], onSeleccionarReporte: select }))
@@ -171,39 +152,12 @@ describe("LeafletMap initial view", () => {
     expect(select).toHaveBeenCalledWith(report.id)
   })
 
-  it("matches incident popup layout while linking the entire pet content", () => {
-    vi.stubGlobal("window", { location: { origin: "https://reporty.test" } })
-    render([{ ...report, image: "/report.jpg" }])
-    const incidentPopup = contenidoPopup(mocks.marker.bindPopup.mock.calls.at(-1)?.[0])
-    mocks.refIndex = 0
-    renderToStaticMarkup(createElement(LeafletMap, { reports: [], mascotas: [{ id: 9, species: 'Gato "<mimo>"', description: "A&".repeat(60), status: "Perdida", createdAt: "2026-01-02", phone: '<123>', image: '/foto?x="&y=1', coordinates: [-27.36, -55.89] }] }))
-    const popup = contenidoPopup(mocks.marker.bindPopup.mock.calls.at(-1)?.[0])
-    for (const style of ["min-width:250px;max-width:270px", "font-size:15px;font-weight:700", "margin-bottom:10px;overflow:hidden;border-radius:10px", "width:100%;height:124px;object-fit:cover", "min-height:26px", "padding-top:10px;border-top:1px solid var(--border)"]) {
-      expect(incidentPopup).toContain(style)
-      expect(popup).toContain(style)
-    }
-    expect(popup.indexOf("<h3")).toBeLessThan(popup.indexOf("<img"))
-    expect(popup).toContain('src="https://reporty.test/foto?x=%22&amp;y=1"')
-    expect(popup).toContain('alt="Gato &quot;&lt;mimo&gt;&quot;"')
-    expect(popup).toContain("Teléfono: &lt;123&gt;")
-    expect(popup).toContain(`${"A&amp;".repeat(55)}...`)
-    expect(popup).toContain("background:var(--destructive)")
-    expect(popup).not.toContain("Ver ficha")
-    expect(popup).not.toContain("Compartir")
-    expect(popup).toContain('href="/mascotas/9"')
-    expect(popup).not.toContain("data-share-pet")
-    expect(popup).not.toContain("data-share-status")
-    expect(popup).not.toContain("Prioridad")
-    vi.unstubAllGlobals()
-  })
-
   it("does not create markers for invalid pet IDs", () => {
     render([])
     mocks.refIndex = 0
     const pet = { id: 9, species: "Gato", description: "", status: "Perdida" as const, createdAt: "2026-01-02", phone: "123", image: "", coordinates: [-27.36, -55.89] as [number, number] }
     const invalidIds = [0, -1, 1.5, NaN, Infinity, Number.MAX_SAFE_INTEGER + 1, '9" onclick="x']
     renderToStaticMarkup(createElement(LeafletMap, { reports: [], mascotas: invalidIds.map((id) => ({ ...pet, id: id as number })) }))
-    expect(mocks.marker.bindPopup).not.toHaveBeenCalled()
     expect(mocks.cluster.addLayer).not.toHaveBeenCalled()
   })
 
@@ -305,6 +259,51 @@ describe("LeafletMap initial view", () => {
     expect(html).not.toContain("Tomado por la Defensoría del Pueblo")
   })
 
+  describe("con tarjeta propia", () => {
+    const manejador = (nombre: string) => mocks.map.on.mock.calls.find(([evento]) => evento === nombre)?.[1] as () => void
+    const tocarUltimo = () => (mocks.marker.on.mock.calls.findLast(([evento]) => evento === "click")?.[1] as () => void)()
+
+    function renderTarjeta(props: Partial<Parameters<typeof LeafletMap>[0]>) {
+      mocks.refIndex = 0
+      renderToStaticMarkup(createElement(LeafletMap, { reports: [], ...props }))
+    }
+
+    it("tocar un reporte lo elige en lugar de abrir un popup, y el mapa no dibuja su zoom", () => {
+      const onElegir = vi.fn()
+      renderTarjeta({ reports: [report], onElegir })
+      tocarUltimo()
+      expect(onElegir).toHaveBeenCalledWith({ tipo: "reporte", datos: report })
+      expect(mocks.marker.bindPopup).not.toHaveBeenCalled()
+      expect(L.map).toHaveBeenCalledWith(mocks.container, expect.objectContaining({ zoomControl: false }))
+    })
+
+    it("tocar una mascota la elige", () => {
+      const onElegir = vi.fn()
+      const mascota = { id: 9, species: "Gato", description: "Blanca", status: "Perdida" as const, createdAt: "2026-01-02", phone: "123", image: "", coordinates: [-27.36, -55.89] as [number, number] }
+      renderTarjeta({ onElegir })
+      renderTarjeta({ mascotas: [mascota], onElegir })
+      tocarUltimo()
+      expect(onElegir).toHaveBeenCalledWith({ tipo: "mascota", datos: mascota })
+    })
+
+    it("tocar el mapa cierra la tarjeta", () => {
+      const onElegir = vi.fn()
+      renderTarjeta({ onElegir })
+      manejador("click")()
+      expect(onElegir).toHaveBeenCalledWith(null)
+    })
+
+    it("el reporte en foco se elige al llegar desde su ficha, una sola vez", () => {
+      const onElegir = vi.fn()
+      const focoReporte = { reporteId: report.id, lat: -27.36, lon: -55.9 }
+      renderTarjeta({ reports: [report], focoReporte, onElegir, onCambioZona: vi.fn() })
+      ;(mocks.cluster.zoomToShowLayer.mock.calls as unknown as Array<[unknown, () => void]>)[0][1]()
+      expect(onElegir).toHaveBeenCalledWith({ tipo: "reporte", datos: report })
+      renderTarjeta({ reports: [report, { ...report, id: 2 }], focoReporte, onElegir, onCambioZona: vi.fn() })
+      expect(mocks.cluster.zoomToShowLayer).toHaveBeenCalledOnce()
+    })
+  })
+
   describe("carga por zona (#281)", () => {
     const otro = { ...report, id: 2, coordinates: [-27.37, -55.9] as [number, number] }
     const grupo = { lat: -27.37, lon: -55.9, cantidad: 412, limites: { oeste: -55.91, sur: -27.38, este: -55.89, norte: -27.36 } }
@@ -389,7 +388,7 @@ describe("LeafletMap initial view", () => {
       expect(mocks.calls.indexOf("cluster.off")).toBeLessThan(mocks.calls.indexOf("clearLayers"))
     })
 
-    it("si llega una zona antes de abrir el popup del reporte en foco, lo vuelve a intentar", () => {
+    it("si llega una zona antes de elegir el reporte en foco, lo vuelve a intentar", () => {
       const foco = { reporteId: report.id, lat: -27.36, lon: -55.9 }
       renderZona({ reports: [report], focoReporte: foco })
       expect(mocks.cluster.zoomToShowLayer).toHaveBeenCalledOnce()
@@ -397,14 +396,13 @@ describe("LeafletMap initial view", () => {
       renderZona({ reports: [report, otro], focoReporte: foco })
       expect(mocks.cluster.zoomToShowLayer).toHaveBeenCalledTimes(2)
 
-      // Abierto el popup, las zonas siguientes ya no lo tocan.
-      const alAbrir = mocks.marker.once.mock.calls.find(([evento]) => evento === "popupopen")?.[1] as () => void
-      alAbrir()
+      // Elegido el reporte, las zonas siguientes ya no lo tocan.
+      ;(mocks.cluster.zoomToShowLayer.mock.calls as unknown as Array<[unknown, () => void]>)[1][1]()
       renderZona({ reports: [otro, report], focoReporte: foco })
       expect(mocks.cluster.zoomToShowLayer).toHaveBeenCalledTimes(2)
     })
 
-    it("si el usuario mueve el mapa antes de que se abra el popup del foco, no lo arrastra de vuelta", () => {
+    it("si el usuario mueve el mapa antes de elegir el reporte en foco, no lo arrastra de vuelta", () => {
       const foco = { reporteId: report.id, lat: -27.36, lon: -55.9 }
       renderZona({ reports: [report], focoReporte: foco })
 

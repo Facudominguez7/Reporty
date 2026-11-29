@@ -33,14 +33,16 @@ const petSteps = [
  * Botón "Cómo usar" y su diálogo con los pasos de la capa activa.
  *
  * @param layer - Capa del mapa cuyos pasos se muestran; sin valor, los de reportes.
- * @param className - Clases extra para el botón, por ejemplo `vidrio-liquido` sobre el mapa.
+ * @param className - Clases extra para el botón.
+ * @param abierto - Con este valor el diálogo lo maneja quien lo usa y no dibuja su botón.
+ * @param onCambiarAbierto - Avisa el cambio de `abierto`.
  */
-export function HowToUseDialog({ layer, className }: { layer?: "reportes" | "mascotas"; className?: string }) {
+export function HowToUseDialog({ layer, className, abierto, onCambiarAbierto }: { layer?: "reportes" | "mascotas"; className?: string; abierto?: boolean; onCambiarAbierto?: (abierto: boolean) => void }) {
   const isPetLayer = layer === "mascotas"
   const steps = isPetLayer ? petSteps : generalSteps
   return (
-    <Dialog>
-      <DialogTrigger asChild>
+    <Dialog open={abierto} onOpenChange={onCambiarAbierto}>
+      {abierto === undefined && <DialogTrigger asChild>
         <Button
           type="button"
           variant="liquid-glass"
@@ -51,7 +53,7 @@ export function HowToUseDialog({ layer, className }: { layer?: "reportes" | "mas
           <span className="hidden sm:inline">Cómo usar</span>
           <span className="sr-only sm:hidden">{isPetLayer ? "Cómo usar el mapa de mascotas" : "Cómo usar Reporty"}</span>
         </Button>
-      </DialogTrigger>
+      </DialogTrigger>}
       <DialogContent className="max-w-xl">
         <DialogHeader className="pr-2">
           <DialogTitle className="text-xl sm:text-2xl">{isPetLayer ? "¿Cómo usar el mapa de mascotas?" : "¿Cómo usar Reporty?"}</DialogTitle>

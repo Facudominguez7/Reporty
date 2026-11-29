@@ -7,12 +7,13 @@
 
 "use client"
 
-import { useCallback, useEffect, useMemo, useRef } from "react"
+import { useCallback, useEffect, useImperativeHandle, useMemo, useRef, type RefObject } from "react"
 import L from "leaflet"
 import "leaflet.markercluster"
 
 import { getCategoryColor, getPriorityColor, getStatusColor } from "@/components/report-card"
-import { ETIQUETAS_ESTADO_OPERATIVO, REPORT_STATE_IDS, type EstadoOperativo } from "@/lib/authz/catalog"
+import type { ElegidoMapa, ReporteMapa } from "@/components/map/tarjeta-mapa"
+import { ETIQUETAS_ESTADO_OPERATIVO, REPORT_STATE_IDS } from "@/lib/authz/catalog"
 import type { MascotaMapa } from "@/database/queries/mascotas/mapa"
 import { getPetStatusAdjective } from "@/lib/mascotas/status-label"
 import { categoryIconNodes, getCategoryIconNode, iconNodeToSvgMarkup } from "@/lib/icons/category-icons"
@@ -25,37 +26,19 @@ import {
   POSADAS_BOUNDS,
 } from "@/lib/map/initial-view"
 import { formatearFechaArgentina } from "@/lib/fechas/fecha-base"
-import { crearPopupsSigueIgual, huecoSigueIgual } from "@/components/sigue-igual/popup-sigue-igual"
-import { aceptaSigueIgual } from "@/lib/reportes/sigue-igual"
 import { ZOOM_FOCO_REPORTE, type FocoReporte } from "@/lib/map/foco-reporte"
 import { debeCentrarEnPersona, debeEncuadrarRadio } from "@/lib/map/ubicacion-al-abrir"
 import type { ZonaMapa } from "@/lib/map/zona"
 import type { GrupoMapa } from "@/database/queries/reportes/get-reportes"
 
-interface Report {
-  id: number
-  title: string
-  description: string
-  category: string
-  priority: string
-  status: string
-  estadoId?: number | null
-  location: string
-  coordinates: [number, number]
-  author: string
-  createdAt: string
-  image?: string
-  estadoOperativo?: EstadoOperativo | null
-  cuadrillaNombre?: string | null
-  /** Barrio del reporte (#299): reemplaza a las coordenadas en el popup, con su atribución. */
-  barrio?: string | null
-}
+/** Acercar y alejar el mapa desde afuera. */
+export type ControlMapa = { acercar: () => void; alejar: () => void }
 
 export interface LeafletMapProps {
-  reports: Report[]
+  reports: ReporteMapa[]
   onSeleccionarReporte?: (reporteId: number) => void
   mascotas?: MascotaMapa[]
-  /** Reporte al que el mapa se acerca y abre su popup en la primera vista. */
+  /** Reporte al que el mapa se acerca y elige en la primera vista. */
   focoReporte?: FocoReporte | null
   /** Grupos de reportes que manda el servidor en zonas densas (#281). */
   grupos?: GrupoMapa[]
@@ -75,10 +58,47 @@ export interface LeafletMapProps {
    * después de moverse (ver `debeCentrarAlVolver`).
    */
   pedidoCentrar?: number
+  /** Reporte o mascota cuya tarjeta está abierta: se resalta su marcador y queda a la vista. */
+  elegido?: ElegidoMapa | null
+  /**
+   * Con esta prop, tocar un marcador lo elige en lugar de abrir un popup (la tarjeta la dibuja
+   * quien usa el mapa) y el mapa no muestra su propio zoom. `null` pide cerrar la tarjeta.
+   */
+  onElegir?: (elegido: ElegidoMapa | null) => void
+  /** Recibe cómo acercar y alejar el mapa. */
+  controlRef?: RefObject<ControlMapa | null>
 }
 
-/** Margen al encuadrar el círculo de la persona: arriba el panel «cerca tuyo», abajo la leyenda. */
-const MARGEN_CIRCULO_PERSONA: L.FitBoundsOptions = { paddingTopLeft: [24, 160], paddingBottomRight: [24, 96] }
+/** Margen al encuadrar el círculo de la persona: arriba las pestañas, abajo la leyenda y la navegación. */
+const MARGEN_CIRCULO_PERSONA: L.FitBoundsOptions = { paddingTopLeft: [24, 80], paddingBottomRight: [24, 160] }
+
+/** Espacio libre, en píxeles, entre el marcador elegido y lo que flota sobre el mapa. */
+const AIRE_ELEGIDO = { arriba: 120, abajo: 180, lado: 110, tarjeta: 60 }
+
+/**
+ * Corrimiento del mapa para que el marcador elegido quede a la vista: en teléfono, por encima de
+ * la tarjeta, que ocupa la parte de abajo; en escritorio, con lugar para la tarjeta a su izquierda.
+ *
+ * @param punto - Marcador, en píxeles del mapa.
+ * @param mapa - Tamaño del mapa.
+ * @param tarjeta - Tarjeta, en píxeles del mapa.
+ * @returns Píxeles que se desplaza el mapa, para `panBy`.
+ */
+export function corrimientoElegido(
+  punto: { x: number; y: number },
+  mapa: { x: number; y: number },
+  tarjeta: { top: number; width: number },
+): [number, number] {
+  const enEscritorio = mapa.x >= 768
+  const acotar = (valor: number, minimo: number, maximo: number) => Math.max(minimo, Math.min(valor, maximo))
+  const x = enEscritorio
+    ? acotar(punto.x, tarjeta.width + AIRE_ELEGIDO.tarjeta, mapa.x - AIRE_ELEGIDO.lado)
+    : acotar(punto.x, 40, mapa.x - 40)
+  const y = enEscritorio
+    ? acotar(punto.y, AIRE_ELEGIDO.arriba, mapa.y - AIRE_ELEGIDO.abajo)
+    : Math.max(Math.min(punto.y, tarjeta.top - AIRE_ELEGIDO.tarjeta), Math.min(AIRE_ELEGIDO.arriba, tarjeta.top - 32))
+  return [Math.round(punto.x - x), Math.round(punto.y - y)]
+}
 
 /** Punto de la persona y radio del círculo, en metros. */
 export type UbicacionPersonaMapa = { lat: number; lon: number; radio: number }
@@ -142,7 +162,7 @@ const crearIconoGrupoZona = (cantidad: number) => {
 const SIN_GRUPOS: GrupoMapa[] = []
 
 /** Firma de un reporte: si cambia cualquier dato que se dibuja, el marcador se rehace. */
-const firmaReporte = (report: Report) => JSON.stringify(report)
+const firmaReporte = (report: ReporteMapa) => JSON.stringify(report)
 
 const createClusterIconHTML = (count: number): string => {
   const size = count > 10 ? 50 : count > 5 ? 40 : 30
@@ -257,14 +277,13 @@ const createPopupChip = (label: string, tone: PopupChipTone, iconMarkup: string)
 `
 
 const createPopupContent = (
-  report: Report,
+  report: ReporteMapa,
   statusColor: string,
   priorityColor: string,
-  categoryColor: string,
-  conVerificacion: boolean
+  categoryColor: string
 ): string => {
   const safeTitle = escapeHtml(report.title)
-  // Con barrio (#299), el popup lo muestra en lugar de las coordenadas y suma la atribución ODbL.
+  // Con barrio (#299), el popup lo muestra en lugar de las coordenadas.
   const safeLocation = escapeHtml(report.barrio ? `Barrio ${report.barrio}` : report.location)
   const safeCategory = escapeHtml(report.category)
   const safePriority = escapeHtml(report.priority)
@@ -360,7 +379,6 @@ const createPopupContent = (
         </span>
       </div>
     </a>
-    ${conVerificacion && aceptaSigueIgual(report.estadoId) ? huecoSigueIgual(report.id, report.estadoId === REPORT_STATE_IDS.PENDIENTE) : ""}
   `
 }
 
@@ -384,23 +402,26 @@ function senalEstadoMapa(estadoId: number | null | undefined): SenalEstadoMapa {
 
 /**
  * Lleva el mapa al reporte pedido desde su detalle. Si el reporte está entre los pendientes
- * del mapa, lo saca del cluster y abre su popup; si no (reparado o rechazado), igual centra
+ * del mapa, lo saca del cluster y lo elige; si no (reparado o rechazado), igual centra
  * la vista en su ubicación y la marca con un círculo para que se vea dónde está.
  *
  * @param map - Mapa de Leaflet ya creado.
  * @param clusterGroup - Grupo de clusters que contiene los marcadores.
  * @param foco - Reporte y coordenadas a mostrar.
  * @param marcador - Marcador del reporte, o `null` si no está en el mapa.
+ * @param elegir - Elige el reporte del marcador.
  */
 function enfocarReporte(
   map: L.Map,
   clusterGroup: L.MarkerClusterGroup,
   foco: FocoReporte,
-  marcador: L.Marker | null
+  marcador: L.Marker | null,
+  elegir: () => void
 ) {
   if (marcador) {
-    map.setView(marcador.getLatLng(), ZOOM_FOCO_REPORTE)
-    clusterGroup.zoomToShowLayer(marcador, () => marcador.openPopup())
+    // Sin animación: abrir la tarjeta corre el mapa y cortaría el acercamiento a mitad de camino.
+    map.setView(marcador.getLatLng(), ZOOM_FOCO_REPORTE, { animate: false })
+    clusterGroup.zoomToShowLayer(marcador, elegir)
     return
   }
 
@@ -413,31 +434,15 @@ function enfocarReporte(
   }).addTo(map)
 }
 
-/**
- * Recuerda el marcador en foco hasta que su popup se abra, para reintentarlo si llega otra
- * zona antes. Si el usuario arrastra el mapa, se olvida: no hay que llevarlo de vuelta a un
- * lugar del que se fue.
- *
- * @param map - Mapa de Leaflet.
- * @param marcador - Marcador del reporte en foco, si está en la zona.
- * @param pendienteRef - Ref donde queda el marcador mientras su popup no se abrió.
- */
-function seguirFoco(map: L.Map, marcador: L.Marker | null, pendienteRef: { current: L.Marker | null }) {
-  if (!marcador) return
-  pendienteRef.current = marcador
-  const olvidar = () => {
-    if (pendienteRef.current === marcador) pendienteRef.current = null
-  }
-  marcador.once("popupopen", olvidar)
-  map.once("dragstart", olvidar)
-}
+/** Reporte en foco que todavía no se eligió, con su marcador. */
+type FocoPendiente = { marcador: L.Marker; datos: ReporteMapa }
 
 /**
  * Mapa principal de Leaflet con reportes y mascotas agrupados en clusters.
  *
- * @param focoReporte - Reporte al que la primera vista se acerca y abre su popup.
+ * @param focoReporte - Reporte al que la primera vista se acerca y elige.
  */
-export default function LeafletMap({ reports, mascotas = [], onSeleccionarReporte, focoReporte = null, grupos = SIN_GRUPOS, onCambioZona, ubicacionPersona = null, pedidoCentrar = 0 }: LeafletMapProps) {
+export default function LeafletMap({ reports, mascotas = [], onSeleccionarReporte, focoReporte = null, grupos = SIN_GRUPOS, onCambioZona, ubicacionPersona = null, pedidoCentrar = 0, elegido = null, onElegir, controlRef }: LeafletMapProps) {
   const containerRef = useRef<HTMLDivElement | null>(null)
   const mapRef = useRef<L.Map | null>(null)
   const tileLayerRef = useRef<L.TileLayer | null>(null)
@@ -445,15 +450,19 @@ export default function LeafletMap({ reports, mascotas = [], onSeleccionarReport
   const hasInitialViewRef = useRef(false)
   // Marcadores dibujados por ID de reporte, con la firma de los datos con que se dibujaron.
   const marcadoresReporteRef = useRef(new Map<number, { marcador: L.Marker; firma: string }>())
-  // Lista de mascotas ya dibujada y sus marcadores: solo se rehacen si cambia la lista.
-  const mascotasDibujadasRef = useRef<{ lista: MascotaMapa[] | null; marcadores: L.Marker[] }>({ lista: null, marcadores: [] })
+  // Lista de mascotas ya dibujada y sus marcadores por ID: solo se rehacen si cambia la lista.
+  const mascotasDibujadasRef = useRef<{ lista: MascotaMapa[] | null; marcadores: Map<number, L.Marker> }>({ lista: null, marcadores: new Map() })
   // Callback de selección con el que se dibujaron los marcadores; si cambia, se rehacen todos.
   const seleccionDibujadaRef = useRef<LeafletMapProps["onSeleccionarReporte"] | null>(null)
   const capaGruposRef = useRef<L.LayerGroup | null>(null)
   // El mapa se crea una sola vez: el evento lee siempre el callback más reciente desde esta ref.
   const onCambioZonaRef = useRef(onCambioZona)
-  // Marcador del reporte en foco cuyo popup todavía no se abrió (ver `seguirFoco`).
-  const focoPendienteRef = useRef<L.Marker | null>(null)
+  // Ídem: los marcadores leen siempre el `onElegir` más reciente.
+  const onElegirRef = useRef(onElegir)
+  // Con tarjeta propia el mapa no arma popups ni dibuja su zoom. No cambia en la vida del mapa.
+  const conTarjeta = Boolean(onElegir)
+  // Reporte en foco que todavía no se eligió: se olvida si la persona arrastra el mapa.
+  const focoPendienteRef = useRef<FocoPendiente | null>(null)
   // Punto y círculo de la persona (#297), en su propia capa.
   const capaPersonaRef = useRef<L.LayerGroup | null>(null)
   // Ya se decidió si centrar en la persona: se decide una sola vez, con la primera lectura.
@@ -466,7 +475,13 @@ export default function LeafletMap({ reports, mascotas = [], onSeleccionarReport
   const circuloPersonaRef = useRef<L.Circle | null>(null)
   useEffect(() => {
     onCambioZonaRef.current = onCambioZona
+    onElegirRef.current = onElegir
   })
+
+  useImperativeHandle(controlRef, () => ({
+    acercar: () => mapRef.current?.zoomIn(),
+    alejar: () => mapRef.current?.zoomOut(),
+  }), [])
 
   const iconsByPriority = useMemo(() => {
     // Aro violeta alrededor de todo el punto (S8): la gente ve en el mapa que la Defensoría
@@ -563,7 +578,7 @@ export default function LeafletMap({ reports, mascotas = [], onSeleccionarReport
     const limitesCiudad = L.latLngBounds([south, west], [north, east])
     const map = L.map(container, {
       scrollWheelZoom: true,
-      zoomControl: true,
+      zoomControl: !conTarjeta,
       maxBounds: limitesCiudad,
       maxBoundsViscosity: 1,
       minZoom: MAP_MIN_ZOOM,
@@ -615,17 +630,13 @@ export default function LeafletMap({ reports, mascotas = [], onSeleccionarReport
     // La vista inicial ya toca el límite norte: con los límites activos Leaflet no puede
     // desplazar el mapa para mostrar un popup alto. Se liberan mientras hay uno abierto y,
     // al cerrarlo, el mapa vuelve dentro de la ciudad.
-    const popupsSigueIgual = crearPopupsSigueIgual()
     map.on("popupopen", (evento) => {
       map.setMaxBounds(L.latLngBounds([]))
       evento.popup.update()
-      popupsSigueIgual.abrir(evento.popup)
       reajustarPopupAlCargarImagenes(evento)
     })
-    map.on("popupclose", () => {
-      popupsSigueIgual.cerrar()
-      map.setMaxBounds(limitesCiudad)
-    })
+    map.on("popupclose", () => map.setMaxBounds(limitesCiudad))
+    map.on("click", () => onElegirRef.current?.(null))
 
     map.on("zoomend", () => {
       if (map.getZoom() < MAP_MAX_ZOOM) return
@@ -657,11 +668,10 @@ export default function LeafletMap({ reports, mascotas = [], onSeleccionarReport
       radioDibujadoRef.current = null
       circuloPersonaRef.current = null
       marcadoresReporte.clear()
-      mascotasDibujadasRef.current = { lista: null, marcadores: [] }
+      mascotasDibujadasRef.current = { lista: null, marcadores: new Map() }
       seleccionDibujadaRef.current = null
       focoPendienteRef.current = null
 
-      popupsSigueIgual.cerrar()
       map.remove()
       mapRef.current = null
       hasInitialViewRef.current = false
@@ -672,7 +682,7 @@ export default function LeafletMap({ reports, mascotas = [], onSeleccionarReport
 
       container.innerHTML = ""
     }
-  }, [])
+  }, [conTarjeta])
 
   useEffect(() => {
     const map = mapRef.current
@@ -710,12 +720,12 @@ export default function LeafletMap({ reports, mascotas = [], onSeleccionarReport
     }
 
     const visibleItems = reports.length ? reports : mascotas
-    let marcadorEnFoco: L.Marker | null = null
+    let enFoco: FocoPendiente | null = null
     for (const report of reports) {
       const firma = firmaReporte(report)
       const dibujado = marcadores.get(report.id)
       if (dibujado?.firma === firma) {
-        if (focoReporte?.reporteId === report.id) marcadorEnFoco = dibujado.marcador
+        if (focoReporte?.reporteId === report.id) enFoco = { marcador: dibujado.marcador, datos: report }
         continue
       }
       if (dibujado) quitar.push(dibujado.marcador)
@@ -724,18 +734,22 @@ export default function LeafletMap({ reports, mascotas = [], onSeleccionarReport
         icon: getIcon(report.priority, report.category, Boolean(report.estadoOperativo), senalEstadoMapa(report.estadoId)),
       })
 
-      // El popup se arma recién al abrirlo: armar cientos que nadie abre trababa cada carga.
-      marker.bindPopup(
-        () => createPopupContent(report, getStatusColor(report.status), getPriorityColor(report.priority), getCategoryColor(), !onSeleccionarReporte),
-        OPCIONES_POPUP,
-      )
+      if (conTarjeta) {
+        marker.on("click", () => onElegirRef.current?.({ tipo: "reporte", datos: report }))
+      } else {
+        // El popup se arma recién al abrirlo: armar cientos que nadie abre trababa cada carga.
+        marker.bindPopup(
+          () => createPopupContent(report, getStatusColor(report.status), getPriorityColor(report.priority), getCategoryColor()),
+          OPCIONES_POPUP,
+        )
+      }
       if (onSeleccionarReporte) {
         marker.on("click", () => onSeleccionarReporte(report.id))
       }
       sumar.push(marker)
       marcadores.set(report.id, { marcador: marker, firma })
       if (focoReporte?.reporteId === report.id) {
-        marcadorEnFoco = marker
+        enFoco = { marcador: marker, datos: report }
       }
     }
 
@@ -745,8 +759,8 @@ export default function LeafletMap({ reports, mascotas = [], onSeleccionarReport
     const mascotasDibujadas = mascotasDibujadasRef.current
     const mascotasCambiaron = mascotasDibujadas.lista !== mascotas
     if (mascotasCambiaron) {
-      for (const marcador of mascotasDibujadas.marcadores) clusterGroup.removeLayer(marcador)
-      mascotasDibujadasRef.current = { lista: mascotas, marcadores: [] }
+      for (const marcador of mascotasDibujadas.marcadores.values()) clusterGroup.removeLayer(marcador)
+      mascotasDibujadasRef.current = { lista: mascotas, marcadores: new Map() }
     }
     for (const pet of mascotasCambiaron ? mascotas : []) {
       if (!Number.isSafeInteger(pet.id) || pet.id <= 0) continue
@@ -754,43 +768,37 @@ export default function LeafletMap({ reports, mascotas = [], onSeleccionarReport
       const statusLabel = getPetStatusAdjective(pet.status)
       const label = `${pet.species} ${statusLabel.toLowerCase()}`
       const marker = L.marker(pet.coordinates, { title: label, alt: label, icon: L.divIcon({ className: "pet-marker", html: `<span aria-hidden="true" style="position:relative;display:grid;place-items:center;width:52px;height:52px;overflow:hidden;border:3px solid var(--map-marker-stroke);border-radius:50%;background:${pet.status === "Perdida" ? "var(--destructive)" : "var(--primary)"};color:var(--map-marker-foreground);font-weight:700;box-shadow:var(--elevation-soft)">${pet.status === "Perdida" ? "P" : "E"}${imageUrl ? `<img data-pet-marker-image src="${escapeHtml(imageUrl)}" alt="" style="position:absolute;inset:3px;width:calc(100% - 6px);height:calc(100% - 6px);object-fit:cover;border-radius:50%">` : ""}</span>`, iconSize: [52, 52], iconAnchor: [26, 26] }) })
-      const description = pet.description ?? ""
-      const popup = `
-        <a href="/mascotas/${pet.id}" style="display:block;min-width:250px;max-width:270px;color:var(--foreground);font-size:13px;line-height:1.45;text-decoration:none;">
-          <div style="margin-bottom:10px;">
-            <h3 style="margin:0 0 6px;font-size:15px;font-weight:700;line-height:1.3;color:var(--foreground);">${escapeHtml(pet.species)}</h3>
-            <p style="margin:0;display:flex;align-items:center;gap:6px;font-size:12px;color:var(--muted-foreground);">
-              <span style="display:inline-flex;color:var(--primary);">${popupIcons.phone}</span>
-              <span>Teléfono: ${escapeHtml(pet.phone)}</span>
-            </p>
-          </div>
-          ${imageUrl ? `<div style="margin-bottom:10px;overflow:hidden;border-radius:10px;"><img src="${escapeHtml(imageUrl)}" alt="${escapeHtml(pet.species)}" style="display:block;width:100%;height:124px;object-fit:cover;" /></div>` : ""}
-          <p style="margin:0 0 10px;font-size:13px;color:var(--foreground);line-height:1.5;">${escapeHtml(description.length > 110 ? `${description.substring(0, 110)}...` : description)}</p>
-          <div style="display:flex;flex-wrap:wrap;gap:6px;margin-bottom:10px;">
-            ${createPopupChip(escapeHtml(statusLabel), { background: pet.status === "Perdida" ? "var(--destructive)" : "var(--primary)", border: "transparent", text: pet.status === "Perdida" ? "var(--destructive-foreground)" : "var(--primary-foreground)" }, popupIcons.status)}
-          </div>
-          <div style="display:flex;align-items:center;gap:6px;padding-top:10px;border-top:1px solid var(--border);font-size:11px;color:var(--muted-foreground);">
-            <span style="display:inline-flex;">${popupIcons.date}</span><span>${escapeHtml(new Date(pet.createdAt).toLocaleDateString("es-AR"))}</span>
-          </div>
-        </a>`
-      marker.bindPopup(popup, OPCIONES_POPUP)
+      marker.on("click", () => onElegirRef.current?.({ tipo: "mascota", datos: pet }))
       clusterGroup.addLayer(marker)
-      mascotasDibujadasRef.current.marcadores.push(marker)
+      mascotasDibujadasRef.current.marcadores.set(pet.id, marker)
+    }
+
+    /** Elige el reporte en foco y deja de seguirlo. */
+    const elegirFoco = (foco: FocoPendiente | null) => {
+      if (!foco || focoPendienteRef.current?.marcador !== foco.marcador) return
+      focoPendienteRef.current = null
+      onElegirRef.current?.({ tipo: "reporte", datos: foco.datos })
     }
 
     if (isInitialView) {
       if (focoReporte) {
-        enfocarReporte(map, clusterGroup, focoReporte, marcadorEnFoco)
-        seguirFoco(map, marcadorEnFoco, focoPendienteRef)
+        if (enFoco) {
+          focoPendienteRef.current = enFoco
+          // Si la persona arrastra el mapa, no hay que llevarla de vuelta a un lugar del que se fue.
+          map.once("dragstart", () => {
+            focoPendienteRef.current = null
+          })
+        }
+        enfocarReporte(map, clusterGroup, focoReporte, enFoco?.marcador ?? null, () => elegirFoco(enFoco))
       }
       return
     }
 
     // Acercarse al foco mueve el mapa y trae otra zona; al reacomodarse los marcadores la
-    // animación de markercluster se pierde y el popup no se abre. Se reintenta hasta abrirlo.
+    // animación de markercluster se pierde y el reporte no se elige. Se reintenta hasta lograrlo.
     const pendiente = focoPendienteRef.current
-    if (pendiente && clusterGroup.hasLayer(pendiente)) {
-      clusterGroup.zoomToShowLayer(pendiente, () => pendiente.openPopup())
+    if (pendiente && clusterGroup.hasLayer(pendiente.marcador)) {
+      clusterGroup.zoomToShowLayer(pendiente.marcador, () => elegirFoco(pendiente))
     }
 
     // Con carga por zona los reportes cambian porque el mapa se movió: no se re-encuadra.
@@ -826,7 +834,7 @@ export default function LeafletMap({ reports, mascotas = [], onSeleccionarReport
     }
 
     map.fitBounds(bounds.pad(INITIAL_MAP_VIEW_CONFIG.padding))
-  }, [getIcon, onSeleccionarReporte, reports, mascotas, focoReporte, onCambioZona])
+  }, [getIcon, onSeleccionarReporte, reports, mascotas, focoReporte, onCambioZona, conTarjeta])
 
   useEffect(() => {
     const map = mapRef.current
@@ -896,6 +904,72 @@ export default function LeafletMap({ reports, mascotas = [], onSeleccionarReport
       map.fitBounds(circulo.getBounds(), MARGEN_CIRCULO_PERSONA)
     }
   }, [ubicacionPersona, focoReporte, pedidoCentrar])
+
+  const claveElegido = elegido ? `${elegido.tipo}-${elegido.datos.id}` : null
+  const [latElegido, lonElegido] = elegido?.datos.coordinates ?? [0, 0]
+
+  // Con la tarjeta abierta: el marcador queda a la vista y su posición, publicada para la tarjeta.
+  useEffect(() => {
+    const map = mapRef.current
+    const marco = containerRef.current?.parentElement
+    if (!map || !marco || !claveElegido) return
+
+    const punto = L.latLng(latElegido, lonElegido)
+    /** Publica dónde está el marcador; en escritorio la tarjeta lo acompaña. */
+    const ubicar = () => {
+      const { x, y } = map.latLngToContainerPoint(punto)
+      marco.style.setProperty("--elegido-x", `${Math.round(x)}px`)
+      marco.style.setProperty("--elegido-y", `${Math.round(y)}px`)
+    }
+    /** Si el marcador sale de la pantalla, la tarjeta ya no tiene a qué referirse. */
+    const alTerminar = () => {
+      const { x, y } = map.latLngToContainerPoint(punto)
+      const tamano = map.getSize()
+      if (x < 0 || y < 0 || x > tamano.x || y > tamano.y) onElegirRef.current?.(null)
+    }
+    const limites = map.options.maxBounds
+    // La vista puede tocar el límite de la ciudad: sin liberarlo el mapa no se podría correr.
+    map.setMaxBounds(L.latLngBounds([]))
+    ubicar()
+    map.on("move zoom viewreset resize", ubicar)
+    map.on("moveend", alTerminar)
+
+    const tarjeta = marco.querySelector<HTMLElement>("[data-tarjeta-mapa]")
+    if (tarjeta) {
+      const corrimiento = corrimientoElegido(map.latLngToContainerPoint(punto), map.getSize(), {
+        top: tarjeta.offsetTop,
+        width: tarjeta.offsetWidth,
+      })
+      if (corrimiento[0] || corrimiento[1]) {
+        map.panBy(corrimiento, { animate: !window.matchMedia("(prefers-reduced-motion: reduce)").matches })
+      }
+    }
+
+    return () => {
+      map.off("move zoom viewreset resize", ubicar)
+      map.off("moveend", alTerminar)
+      // Al desmontar, el mapa ya no existe.
+      if (mapRef.current === map && limites) map.setMaxBounds(limites)
+    }
+  }, [claveElegido, latElegido, lonElegido])
+
+  // Resalta el marcador elegido, también si el mapa lo vuelve a dibujar.
+  useEffect(() => {
+    if (!elegido) return
+    const { id } = elegido.datos
+    const marcador = elegido.tipo === "reporte" ? marcadoresReporteRef.current.get(id)?.marcador : mascotasDibujadasRef.current.marcadores.get(id)
+    if (!marcador) return
+    const resaltar = () => marcador.getElement()?.classList.add("marcador-elegido")
+    resaltar()
+    marcador.on("add", resaltar)
+    return () => {
+      marcador.off("add", resaltar)
+      const elemento = marcador.getElement()
+      elemento?.classList.remove("marcador-elegido")
+      // La tarjeta se cerró con el foco adentro: vuelve al marcador.
+      if (document.activeElement === document.body) elemento?.focus({ preventScroll: true })
+    }
+  }, [elegido, reports, mascotas])
 
   return <div ref={containerRef} className="h-full w-full" style={{ zIndex: 0 }} />
 }

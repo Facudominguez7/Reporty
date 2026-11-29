@@ -1,12 +1,11 @@
 "use client"
 
 /**
- * Panel «cerca tuyo» del mapa (#297): un resumen compacto que se expande al tocarlo, con los
- * radios de 300 m, 500 m y 1 km y la lista de reportes y mascotas perdidas ordenada por distancia.
+ * Panel «cerca tuyo» del mapa (#297): los radios de 300 m, 500 m y 1 km y la lista de reportes y
+ * mascotas perdidas ordenada por distancia. Se abre desde la columna de controles.
  */
-import { useState } from "react"
 import Link from "next/link"
-import { ChevronDown, FileText, Loader2, LocateFixed, PawPrint, RotateCw, TriangleAlert } from "lucide-react"
+import { FileText, Loader2, PawPrint, RotateCw, TriangleAlert } from "lucide-react"
 
 import { Button } from "@/components/ui/button"
 import {
@@ -17,7 +16,6 @@ import {
   nombreElementoCercano,
   type ElementoCercano,
 } from "@/lib/map/cercanos"
-import { cn } from "@/lib/utils"
 
 /** Estado de la búsqueda de cercanos. */
 export type EstadoCercanos = "cargando" | "listo" | "error"
@@ -32,8 +30,6 @@ type PanelCercanosProps = {
   aproximada: boolean
   onCambiarRadio: (radio: number) => void
   onReintentar: () => void
-  /** Abre el panel desde el inicio (para pruebas y vistas previas). */
-  abiertoInicial?: boolean
 }
 
 /**
@@ -54,114 +50,99 @@ function resumen(cercanos: ElementoCercano[]): { reportes: string; mascotas: str
 }
 
 /**
- * Panel compacto con lo que hay cerca de la persona.
+ * Nombre y número del botón que abre el panel.
  *
- * @returns El panel, cerrado por defecto.
+ * @param estado - Estado de la búsqueda.
+ * @param cercanos - Elementos cercanos.
+ * @returns El nombre completo y la cantidad total, o `null` si no hay qué contar.
  */
-export function PanelCercanos({
-  estado,
-  cercanos,
-  radio,
-  aproximada,
-  onCambiarRadio,
-  onReintentar,
-  abiertoInicial = false,
-}: PanelCercanosProps) {
-  const [abierto, setAbierto] = useState(abiertoInicial)
+export function resumenCercanos(estado: EstadoCercanos, cercanos: ElementoCercano[]): { etiqueta: string; insignia: string | null } {
+  if (estado === "cargando") return { etiqueta: "Buscando cerca tuyo…", insignia: null }
+  if (estado === "error") return { etiqueta: "No se pudo buscar cerca tuyo", insignia: null }
   const { reportes, mascotas } = resumen(cercanos)
+  return {
+    etiqueta: mascotas ? `${reportes}, ${mascotas}` : reportes,
+    insignia: cercanos.length > 0 ? `${cercanos.length}${cercanos.length >= LIMITE_CERCANOS ? "+" : ""}` : null,
+  }
+}
 
-  const titulo =
-    estado === "cargando" ? (
-      <span role="status" className="flex items-center gap-2">
-        <Loader2 className="size-4 animate-spin" aria-hidden="true" />
-        Buscando cerca tuyo…
-      </span>
-    ) : estado === "error" ? (
-      <span className="flex items-center gap-2 text-destructive">
-        <TriangleAlert className="size-4" aria-hidden="true" />
-        No se pudo buscar cerca tuyo
-      </span>
-    ) : (
-      <span className="flex min-w-0 items-center gap-2">
-        <LocateFixed className="size-4 shrink-0 text-[var(--semantic-info)]" aria-hidden="true" />
-        <span className="truncate">
-          <span className="font-semibold">{reportes}</span>
-          {mascotas && <span className="text-muted-foreground"> · {mascotas}</span>}
-        </span>
-      </span>
-    )
+/** Panel con lo que hay cerca de la persona. */
+export function PanelCercanos({ estado, cercanos, radio, aproximada, onCambiarRadio, onReintentar }: PanelCercanosProps) {
+  const { reportes, mascotas } = resumen(cercanos)
 
   return (
     <section
       aria-label="Cerca tuyo"
-      className={cn(
-        "vidrio-liquido pointer-events-auto border text-sm transition-[border-radius]",
-        abierto ? "w-[min(92vw,22rem)] rounded-2xl p-2" : "max-w-[92vw] rounded-full",
-      )}
+      className="panel-cercanos vidrio-liquido vidrio-lectura absolute z-20 rounded-3xl border p-2 text-sm"
     >
-      <button
-        type="button"
-        className="flex w-full items-center justify-between gap-2 rounded-full px-3 py-1.5 text-left focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring"
-        aria-expanded={abierto}
-        onClick={() => setAbierto((valor) => !valor)}
-      >
-        <span className="flex min-w-0 flex-col">
-          {titulo}
-          {aproximada && <span className="text-xs text-muted-foreground">Ubicación aproximada</span>}
-        </span>
-        <ChevronDown className={cn("size-4 shrink-0 transition-transform", abierto && "rotate-180")} aria-hidden="true" />
-      </button>
+      <div className="px-3 pb-2 pt-1.5">
+        {estado === "cargando" ? (
+          <span role="status" className="flex items-center gap-2 font-semibold">
+            <Loader2 className="size-4 animate-spin" aria-hidden="true" />
+            Buscando cerca tuyo…
+          </span>
+        ) : estado === "error" ? (
+          <span className="flex items-center gap-2 font-semibold text-destructive">
+            <TriangleAlert className="size-4" aria-hidden="true" />
+            No se pudo buscar cerca tuyo
+          </span>
+        ) : (
+          <h2 className="text-[0.9375rem] font-semibold">
+            {reportes}
+            {mascotas && <span className="font-normal text-muted-foreground"> · {mascotas}</span>}
+          </h2>
+        )}
+        {aproximada && <p className="text-xs text-muted-foreground">Ubicación aproximada</p>}
+      </div>
 
-      {abierto && (
-        <div className="mt-1 space-y-2 px-1 pb-1">
-          <div role="group" aria-label="Radio de búsqueda" className="flex gap-1">
-            {RADIOS_CERCANOS.map((opcion) => (
-              <Button
-                key={opcion}
-                type="button"
-                size="sm"
-                variant={opcion === radio ? "default" : "ghost"}
-                className="flex-1"
-                aria-pressed={opcion === radio}
-                onClick={() => onCambiarRadio(opcion)}
-              >{etiquetaRadio(opcion)}</Button>
-            ))}
-          </div>
-
-          {estado === "error" && (
-            <Button type="button" size="sm" variant="outline" className="w-full" onClick={onReintentar}>
-              <RotateCw className="size-4" aria-hidden="true" />
-              Reintentar</Button>
-          )}
-
-          {estado === "listo" && cercanos.length === 0 && (
-            <p className="px-2 py-1 text-muted-foreground">
-              No hay reportes ni mascotas perdidas a menos de {etiquetaRadio(radio)}.
-            </p>
-          )}
-
-          {estado === "listo" && cercanos.length > 0 && (
-            <ul className="max-h-[40dvh] space-y-0.5 overflow-y-auto">
-              {cercanos.map((elemento) => {
-                const Icono = elemento.tipo === "reporte" ? FileText : PawPrint
-                const href = elemento.tipo === "reporte" ? `/reportes/${elemento.id}` : `/mascotas/${elemento.id}`
-                return (
-                  <li key={`${elemento.tipo}-${elemento.id}`}>
-                    <Link
-                      href={href}
-                      className="flex items-center gap-2 rounded-lg px-2 py-1.5 hover:bg-accent focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring"
-                    >
-                      <Icono className="size-4 shrink-0 text-muted-foreground" aria-hidden="true" />
-                      <span className="min-w-0 flex-1 truncate">{nombreElementoCercano(elemento)}</span>
-                      <span className="shrink-0 text-xs text-muted-foreground">{describirDistancia(elemento.metros)}</span>
-                    </Link>
-                  </li>
-                )
-              })}
-            </ul>
-          )}
+      <div className="space-y-2">
+        <div role="group" aria-label="Radio de búsqueda" className="flex gap-1 rounded-full bg-foreground/7 p-0.5">
+          {RADIOS_CERCANOS.map((opcion) => (
+            <Button
+              key={opcion}
+              type="button"
+              size="sm"
+              variant={opcion === radio ? "default" : "ghost"}
+              className="min-h-11 flex-1"
+              aria-pressed={opcion === radio}
+              onClick={() => onCambiarRadio(opcion)}
+            >{etiquetaRadio(opcion)}</Button>
+          ))}
         </div>
-      )}
+
+        {estado === "error" && (
+          <Button type="button" size="sm" variant="outline" className="w-full" onClick={onReintentar}>
+            <RotateCw className="size-4" aria-hidden="true" />
+            Reintentar</Button>
+        )}
+
+        {estado === "listo" && cercanos.length === 0 && (
+          <p className="px-2 py-1 text-muted-foreground">
+            No hay reportes ni mascotas perdidas a menos de {etiquetaRadio(radio)}.
+          </p>
+        )}
+
+        {estado === "listo" && cercanos.length > 0 && (
+          <ul className="max-h-[min(40dvh,18rem)] space-y-0.5 overflow-y-auto">
+            {cercanos.map((elemento) => {
+              const Icono = elemento.tipo === "reporte" ? FileText : PawPrint
+              const href = elemento.tipo === "reporte" ? `/reportes/${elemento.id}` : `/mascotas/${elemento.id}`
+              return (
+                <li key={`${elemento.tipo}-${elemento.id}`}>
+                  <Link
+                    href={href}
+                    className="flex min-h-11 items-center gap-2 rounded-xl px-3 hover:bg-accent focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring"
+                  >
+                    <Icono className="size-4 shrink-0 text-muted-foreground" aria-hidden="true" />
+                    <span className="min-w-0 flex-1 truncate">{nombreElementoCercano(elemento)}</span>
+                    <span className="shrink-0 text-xs text-muted-foreground">{describirDistancia(elemento.metros)}</span>
+                  </Link>
+                </li>
+              )
+            })}
+          </ul>
+        )}
+      </div>
     </section>
   )
 }

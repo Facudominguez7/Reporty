@@ -10,7 +10,6 @@ vi.mock("@/app/reportes/[id]/sigue-igual-actions", () => ({ registrarSigueIgualA
 import { ReportCompactCard } from "@/components/report-compact-card"
 import { avisaReparadoSinFoto, type EstadoSigueIgual } from "@/lib/reportes/sigue-igual"
 import { accionReparado, BotonesFilaSigueIgual } from "./fila-sigue-igual"
-import { huecoSigueIgual } from "./popup-sigue-igual"
 import { enlaceReparadoSinCuenta, HojaSigueIgual, TarjetaSigueIgual } from "./tarjeta-sigue-igual"
 import type { ControlSigueIgual } from "./use-sigue-igual"
 
@@ -148,10 +147,6 @@ describe("fila del listado y el mapa", () => {
     const html = fila(conFoto, "/reportes/7?accion=verificar")
     expect(html).toContain('href="/reportes/7?accion=verificar"')
     expect(html).not.toContain("Está reparado</button>")
-  })
-
-  it("el hueco del popup identifica el reporte", () => {
-    expect(huecoSigueIgual(7, false)).toContain('data-sigue-igual="7" data-acepta-reparacion="false"')
   })
 })
 

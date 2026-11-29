@@ -12,17 +12,17 @@ describe("Liquid Glass en los controles flotantes del mapa", () => {
   const mapa = leer("app/mapa/mapa-client.tsx")
 
   it("centraliza el efecto en una sola clase con desenfoque y saturación", () => {
-    expect(css).toMatch(/\.vidrio-liquido,\s*\.mapa-vidrio \.leaflet-control-zoom \{[^}]*backdrop-filter: blur\(14px\) saturate\(150%\)/)
+    expect(css).toMatch(/\.vidrio-liquido \{[^}]*backdrop-filter: blur\(var\(--vidrio-desenfoque\)\) saturate\(175%\)/)
     expect(css).toMatch(/@media \(prefers-reduced-transparency: reduce\), \(prefers-contrast: more\)/)
   })
 
-  it("se aplica al selector de capa, la ayuda, los términos, la leyenda y cerca tuyo", () => {
+  it("se aplica al selector de capa, la columna, la línea de términos, la leyenda y los paneles", () => {
     expect(mapa).toMatch(/className="vidrio-liquido[^"]*" role="group" aria-label="Capa del mapa"/)
-    expect(mapa).toMatch(/className="vidrio-liquido relative transition-transform duration-300"/)
-    expect(mapa.match(/<HowToUseDialog layer=\{layer\} className="vidrio-liquido" \/>/g)).toHaveLength(2)
-    expect(mapa).toMatch(/href="\/terminos"\s*className="[^"]*vidrio-liquido/)
-    expect(leer("components/map-container.tsx")).toMatch(/className="map-legend-card vidrio-liquido absolute bottom-/)
-    expect(leer("components/map/panel-cercanos.tsx")).toMatch(/"vidrio-liquido pointer-events-auto border/)
+    expect(leer("components/map/columna-controles.tsx")).toMatch(/className="vidrio-liquido[^"]*" role="group" aria-label="Controles del mapa"/)
+    expect(mapa).toMatch(/<p className="vidrio-liquido[^"]*">\s*<Link href="\/terminos"/)
+    for (const archivo of ["components/map-container.tsx", "components/map/panel-cercanos.tsx", "components/map/tarjeta-mapa.tsx"]) {
+      expect(leer(archivo)).toContain("vidrio-liquido vidrio-lectura")
+    }
   })
 
   it("no se aplica al botón Cómo usar del encabezado", () => {

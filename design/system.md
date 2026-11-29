@@ -57,16 +57,17 @@ Alias semánticos: `--priority-high|medium|low`, `--map-heat-high|medium|low|neu
 
 ## Liquid Glass (`.vidrio-liquido`)
 
-Superficie flotante inspirada en iOS 26, definida una sola vez en `app/globals.css`. Se usa **solo** en los controles flotantes del mapa: selector Incidentes/Mascotas, «cerca tuyo» y su desplegable, zoom (por selector `.mapa-vidrio .leaflet-control-zoom`, porque Leaflet crea el control), botón de ayuda, leyenda de prioridad y enlace de términos. No va en el mapa, la navegación inferior ni los botones verdes.
+Superficie flotante inspirada en iOS 26, definida una sola vez en `app/globals.css`. Se usa **solo** en los controles flotantes del mapa: selector Incidentes/Mascotas, columna de controles (filtros, «cerca tuyo», menú y, en escritorio, zoom), leyenda de prioridad (siempre visible en Incidentes), línea de términos, y los paneles que se abren (tarjeta de lo elegido, «cerca tuyo» y menú). No va en el mapa, la navegación inferior ni los botones verdes.
 
+- Los paneles con texto suman `.vidrio-lectura`: tinte `--card` 80% y `blur(18px)`.
 - Solo pinta: fondo, color de borde, sombras y `backdrop-filter`. No cambia tamaño, posición ni ancho de borde; el elemento conserva su `border` y radio.
-- Capas: tinte `--card` 70% + reflejo especular radial arriba a la izquierda + luz refractada abajo a la derecha + gradiente de espesor; borde de luz 62%; sombras internas (filo superior, filo inferior, contorno 0.5px, espesor abajo) y dos externas suaves.
-- Filtro: `blur(14px) saturate(150%) brightness(1.04)`. Sin filtros SVG ni animaciones.
+- Capas: tinte `--card` 56% + reflejo especular radial arriba a la izquierda + luz refractada abajo a la derecha + gradiente de espesor; borde de luz 62%; sombras internas (filo superior, filo inferior, contorno 0.5px, espesor abajo) y dos externas suaves.
+- Filtro: `blur(10px) saturate(175%) brightness(1.06)`. Sin filtros SVG ni animaciones.
 - Variables: `--vidrio-luz` (`--card` 30% + blanco), `--vidrio-tinte`, `--vidrio-sombra` (`--foreground` 18%). Al derivar de los tokens, el vidrio sigue al tema claro u oscuro.
 - Hover en `a`/`button`: el tinte sube a 82%.
 - Accesibilidad: sin soporte de `backdrop-filter`, con `prefers-reduced-transparency: reduce` o `prefers-contrast: more` cae a `--card` opaco con `--elevation-soft`; en `forced-colors` el borde es `CanvasText`.
 - `!important` es intencional: gana a las reglas de Leaflet y a las utilidades de las variantes de `Button`.
-- El vidrio convencional anterior (`.mapa-vidrio-superficie`, blur 8px) queda para avisos, instrucciones y Contactos.
+- El vidrio convencional anterior (`.mapa-vidrio-superficie`, blur 8px) queda para los avisos.
 
 ## Animación (prefers-reduced-motion: no-preference)
 
