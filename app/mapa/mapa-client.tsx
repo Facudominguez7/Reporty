@@ -124,7 +124,7 @@ function MapaPorZona({ contenidoInicial, filtros, mascotas, layer, focoReporte, 
     {/* Columna de avisos bajo las pestañas: se apilan sin taparse entre sí. */}
     <div className="pointer-events-none absolute inset-x-0 top-[4.75rem] z-[1000] flex flex-col items-center gap-2 px-4">
       {cerca.avisoDenegado && <AvisoUbicacionDenegada onCerrar={cerca.cerrarAviso} />}
-      {cerca.avisoFallo && <AvisoUbicacionFallida onReintentar={cerca.reintentarUbicacion} onCerrar={cerca.cerrarAviso} />}
+      {cerca.avisoFallo && <AvisoUbicacionFallida estado={cerca.avisoFallo} enApp={cerca.enApp} onReintentar={cerca.reintentarUbicacion} onCerrar={cerca.cerrarAviso} />}
       {layer === "reportes" && <AvisoCargaZona estado={estado} onReintentar={reintentar} />}
     </div>
     <MapContainer
