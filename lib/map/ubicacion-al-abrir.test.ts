@@ -9,6 +9,7 @@ import {
   debeCentrarEnPersona,
   debeActualizarCercanos,
   debeEncuadrarRadio,
+  debeReintentarAlVolver,
   iniciarUbicacionAlAbrir,
   pedirCercanos,
   seguirUbicacion,
@@ -354,6 +355,29 @@ describe("pedido con error", () => {
     await abrir(navegador("denied", geolocalizacion(EN_POSADAS)), { reintento: true })
 
     expect(alAvisarDenegado).toHaveBeenCalledTimes(1)
+  })
+})
+
+describe("debeReintentarAlVolver", () => {
+  it("con el permiso dado reintenta siempre: no abre ningún diálogo", () => {
+    for (const enApp of [true, false]) for (const pidioReintentar of [true, false]) {
+      expect(debeReintentarAlVolver({ permiso: "granted", enApp, pidioReintentar })).toBe(true)
+    }
+  })
+
+  it("en la app, donde el permiso sigue sin informarse, reintenta solo si la persona ya lo pidió", () => {
+    expect(debeReintentarAlVolver({ permiso: "prompt", enApp: true, pidioReintentar: true })).toBe(true)
+    expect(debeReintentarAlVolver({ permiso: "prompt", enApp: true, pidioReintentar: false })).toBe(false)
+  })
+
+  it("en el navegador nunca reabre solo el diálogo de permiso", () => {
+    for (const permiso of ["prompt", "sin-api", "denied"] as const) {
+      expect(debeReintentarAlVolver({ permiso, enApp: false, pidioReintentar: true })).toBe(false)
+    }
+  })
+
+  it("con el permiso negado no reintenta", () => {
+    expect(debeReintentarAlVolver({ permiso: "denied", enApp: true, pidioReintentar: true })).toBe(false)
   })
 })
 

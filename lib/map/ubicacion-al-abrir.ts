@@ -45,7 +45,7 @@ type NavegadorUbicacion = {
 }
 
 /** Estado del permiso de ubicación, o `sin-api` si el navegador no lo informa. */
-type EstadoPermiso = PermissionState | "sin-api"
+export type EstadoPermiso = PermissionState | "sin-api"
 
 /**
  * Consulta el estado del permiso de ubicación sin pedirlo.
@@ -54,7 +54,7 @@ type EstadoPermiso = PermissionState | "sin-api"
  * @returns El estado y el objeto que avisa sus cambios, o `sin-api` si no hay Permissions API o
  *   la consulta falla.
  */
-async function leerEstadoPermiso(
+export async function leerEstadoPermiso(
   permisos: Permissions | undefined,
 ): Promise<{ estado: EstadoPermiso; seguimiento: PermissionStatus | null }> {
   if (!permisos?.query) return { estado: "sin-api", seguimiento: null }
@@ -241,6 +241,23 @@ export async function iniciarUbicacionAlAbrir({
   // Fuera de Posadas el mapa no se mueve y no hay nada cerca que buscar.
   if (!ubicacion || senal?.aborted || !dentroDePosadas(ubicacion.lat, ubicacion.lon)) return
   alUbicar(ubicacion)
+}
+
+/**
+ * Indica si, al volver a la página con el aviso de error a la vista, se reintenta solo. Nunca debe
+ * abrir un diálogo que nadie pidió: con el permiso dado no lo hay, y en la app (donde el permiso
+ * puede seguir como «sin responder» aunque ya esté dado) solo si la persona ya tocó «Reintentar».
+ *
+ * @param estado.permiso - Estado del permiso al volver.
+ * @param estado.enApp - La página corre dentro de la app Android.
+ * @param estado.pidioReintentar - La persona ya tocó «Reintentar» en esta visita.
+ */
+export function debeReintentarAlVolver({ permiso, enApp, pidioReintentar }: {
+  permiso: EstadoPermiso
+  enApp: boolean
+  pidioReintentar: boolean
+}): boolean {
+  return permiso === "granted" || (permiso !== "denied" && enApp && pidioReintentar)
 }
 
 /**
