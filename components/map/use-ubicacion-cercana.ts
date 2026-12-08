@@ -23,6 +23,7 @@ import {
   pedirCercanos,
   seguirUbicacion,
 } from "@/lib/map/ubicacion-al-abrir"
+import { velocidadDeLectura, type LecturaParaVerificar } from "@/lib/map/verificar-cerca"
 import type { PuntoGeografico } from "@/lib/reportes/duplicados"
 import { esUbicacionAproximada, type UbicacionPrecisa } from "@/lib/geolocalizacion/ubicacion-precisa"
 import { detectarAppAndroid } from "@/lib/pwa/app-android"
@@ -64,7 +65,7 @@ function leerEnApp(): boolean {
  */
 export function useUbicacionCercana() {
   const [ubicacion, setUbicacion] = useState<UbicacionPrecisa | null>(null)
-  const [ubicacionParaVerificar, setUbicacionParaVerificar] = useState<UbicacionPrecisa | null>(null)
+  const [ubicacionParaVerificar, setUbicacionParaVerificar] = useState<LecturaParaVerificar | null>(null)
   // Punto de la última búsqueda de cercanos: solo cambia cuando la persona se alejó más de 100 m.
   const [puntoBusqueda, setPuntoBusqueda] = useState<PuntoGeografico | null>(null)
   const [avisoDenegado, setAvisoDenegado] = useState(false)
@@ -89,7 +90,6 @@ export function useUbicacionCercana() {
   const alUbicar = useCallback((nueva: UbicacionPrecisa) => {
     ultimaRef.current = nueva
     setUbicacion(nueva)
-    if (document.visibilityState === "visible") setUbicacionParaVerificar(nueva)
     setAvisoFallo(null)
     setAvisoDenegado(false)
     setPuntoBusqueda((anterior) =>
@@ -236,13 +236,25 @@ export function useUbicacionCercana() {
       alUbicar(nueva)
     }
 
+    let anterior: LecturaParaVerificar | null = null
+
+    /** Usa las lecturas consecutivas del seguimiento, incluso si React agrupa sus actualizaciones. */
+    const alLeer = (nueva: LecturaParaVerificar) => {
+      if (document.visibilityState !== "visible") return
+      setUbicacionParaVerificar({ ...nueva, velocidadMps: velocidadDeLectura(nueva, anterior) })
+      anterior = nueva
+    }
+
     /** Invalida la lectura para el aviso sin borrar el punto histórico que muestra el mapa. */
-    const invalidarVerificacion = () => setUbicacionParaVerificar(null)
+    const invalidarVerificacion = () => {
+      anterior = null
+      setUbicacionParaVerificar(null)
+    }
 
     /** Mantiene el único seguimiento GPS del mapa mientras está visible. */
     const actualizar = () => {
       if (document.visibilityState === "visible") {
-        detener ??= seguirUbicacion(navigator.geolocation, alMover, invalidarVerificacion)
+        detener ??= seguirUbicacion(navigator.geolocation, alMover, invalidarVerificacion, alLeer)
       } else {
         invalidarVerificacion()
         if (detener) alSalir = ultimaRef.current

@@ -460,8 +460,9 @@ describe("seguirUbicacion", () => {
       clearWatch: vi.fn(),
       getCurrentPosition: vi.fn(),
     }
-    const leer = (lat: number, lon: number, precision = 10) =>
-      emitir({ coords: { latitude: lat, longitude: lon, accuracy: precision } } as GeolocationPosition)
+    /** Emite una lectura del mismo reloj y con la misma velocidad que informa el GPS. */
+    const leer = (lat: number, lon: number, precision = 10, speed: number | null = null, timestamp = 1_000) =>
+      emitir({ coords: { latitude: lat, longitude: lon, accuracy: precision, speed }, timestamp } as GeolocationPosition)
     return { geo, leer }
   }
 
@@ -476,6 +477,25 @@ describe("seguirUbicacion", () => {
     expect(geo.watchPosition).toHaveBeenCalledWith(expect.any(Function), expect.any(Function), expect.objectContaining({ enableHighAccuracy: true }))
     expect(alMover).toHaveBeenNthCalledWith(1, { lat: -27.3679, lon: -55.8964, precision: 12 })
     expect(alMover).toHaveBeenNthCalledWith(2, { lat: -27.369, lon: -55.897, precision: 8 })
+  })
+
+  it("entrega tiempo y velocidad a verificación, sin cambiar la lectura del mapa ni pedir otra", () => {
+    const { geo, leer } = geoSeguimiento()
+    const alMover = vi.fn()
+    const alLeer = vi.fn()
+    const lectura = { lat: -27.37, lon: -55.9, precision: 12 }
+
+    seguirUbicacion(geo as unknown as Geolocation, alMover, undefined, alLeer)
+    leer(lectura.lat, lectura.lon, lectura.precision, 48 / 3.6, 2_500)
+    leer(lectura.lat, lectura.lon, lectura.precision, null, 3_000)
+
+    expect(alMover.mock.calls).toEqual([[lectura], [lectura]])
+    expect(alLeer.mock.calls).toEqual([
+      [{ ...lectura, instante: 2_500, velocidadMps: 48 / 3.6 }],
+      [{ ...lectura, instante: 3_000, velocidadMps: null }],
+    ])
+    expect(geo.watchPosition).toHaveBeenCalledTimes(1)
+    expect(geo.getCurrentPosition).not.toHaveBeenCalled()
   })
 
   it("ignora las lecturas fuera de Posadas", () => {

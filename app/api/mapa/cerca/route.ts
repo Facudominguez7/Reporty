@@ -8,8 +8,8 @@
 import { NextRequest, NextResponse } from "next/server"
 import { z } from "zod"
 
-import { ESTADOS_SIGUE_IGUAL } from "@/lib/reportes/sigue-igual"
-import { buscarCercanos } from "@/database/queries/mapa/cercanos"
+import { aceptaSigueIgual, ESTADOS_SIGUE_IGUAL } from "@/lib/reportes/sigue-igual"
+import { buscarCercanos, leerEstadosCercanos } from "@/database/queries/mapa/cercanos"
 import {
   RADIO_CERCANOS_MAXIMO,
   RADIO_CERCANOS_MINIMO,
@@ -34,7 +34,7 @@ function error(mensaje: string, status: number) {
 /**
  * Devuelve lo que hay cerca de la persona, ordenado por distancia.
  *
- * @param request - Pedido con `{ lat, lon, radio }` en el cuerpo JSON. Con `solo: "para-verificar"` devuelve únicamente reportes que aceptan «Sigue igual».
+ * @param request - Pedido con `{ lat, lon, radio }` en el cuerpo JSON. Con `solo: "para-verificar"` devuelve únicamente reportes que aceptan «Sigue igual», con su `estadoId`.
  * @returns `{ cercanos }`, o un error 400 si el punto está fuera de Posadas o el radio fuera de rango.
  */
 export async function POST(request: NextRequest) {
@@ -63,7 +63,14 @@ export async function POST(request: NextRequest) {
       console.error("Error al buscar cercanos:", { code: errorConsulta.code, message: errorConsulta.message })
       return error("No se pudo buscar lo que hay cerca", 500)
     }
-    const cercanos = paraVerificar ? data.filter(({ tipo }) => tipo === "reporte") : data
+    if (!paraVerificar) return NextResponse.json({ cercanos: data }, { headers: SIN_CACHE })
+
+    const reportes = data.filter(({ tipo }) => tipo === "reporte")
+    const estados = await leerEstadosCercanos(reportes.map(({ id }) => id))
+    const cercanos = reportes.flatMap((reporte) => {
+      const estadoId = estados.get(reporte.id)
+      return aceptaSigueIgual(estadoId) ? [{ ...reporte, estadoId }] : []
+    })
     return NextResponse.json({ cercanos }, { headers: SIN_CACHE })
   } catch (excepcion) {
     console.error("Error en API /api/mapa/cerca:", excepcion instanceof Error ? excepcion.name : "desconocido")

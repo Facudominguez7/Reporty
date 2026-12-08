@@ -3,8 +3,8 @@ import { NextRequest } from "next/server"
 
 import { POST } from "./route"
 
-const mocks = vi.hoisted(() => ({ buscarCercanos: vi.fn() }))
-vi.mock("@/database/queries/mapa/cercanos", () => ({ buscarCercanos: mocks.buscarCercanos }))
+const mocks = vi.hoisted(() => ({ buscarCercanos: vi.fn(), leerEstadosCercanos: vi.fn() }))
+vi.mock("@/database/queries/mapa/cercanos", () => mocks)
 
 /** Arma un pedido al endpoint con el cuerpo dado. */
 function pedir(cuerpo: unknown) {
@@ -24,6 +24,7 @@ const cercanos = [
 
 beforeEach(() => {
   mocks.buscarCercanos.mockReset().mockResolvedValue({ data: cercanos, error: null })
+  mocks.leerEstadosCercanos.mockReset()
 })
 
 describe("POST /api/mapa/cerca", () => {
@@ -33,16 +34,22 @@ describe("POST /api/mapa/cerca", () => {
     expect(mocks.buscarCercanos).toHaveBeenCalledWith({ lat: -27.3679, lon: -55.8964, radio: 500 })
     expect(respuesta.status).toBe(200)
     expect(respuesta.headers.get("Cache-Control")).toBe("no-store")
-    expect(await respuesta.json()).toEqual({ cercanos })
+    expect(await respuesta.text()).toBe(JSON.stringify({ cercanos }))
+    expect(mocks.leerEstadosCercanos).not.toHaveBeenCalled()
   })
 
-  it("para verificar busca solo estados pendientes y responde solo con reportes", async () => {
+  it("para verificar devuelve el estado de los reportes que todavía aceptan Sigue igual", async () => {
+    const tomado = { tipo: "reporte", id: 8, titulo: "Luz rota", metros: 91 }
+    const cerrado = { ...tomado, id: 9, metros: 92 }
+    mocks.buscarCercanos.mockResolvedValueOnce({ data: [...cercanos, tomado, cerrado], error: null })
+    mocks.leerEstadosCercanos.mockResolvedValueOnce(new Map([[7, 1], [8, 4], [9, 2]]))
     const respuesta = await pedir({ lat: -27.37, lon: -55.9, radio: 100, solo: "para-verificar" })
 
     expect(mocks.buscarCercanos).toHaveBeenCalledExactlyOnceWith({ lat: -27.37, lon: -55.9, radio: 100, estados: [1, 4] })
     expect(respuesta.status).toBe(200)
     expect(respuesta.headers.get("Cache-Control")).toBe("no-store")
-    expect(await respuesta.json()).toEqual({ cercanos: [cercanos[0]] })
+    expect(mocks.leerEstadosCercanos).toHaveBeenCalledExactlyOnceWith([7, 8, 9])
+    expect(await respuesta.json()).toEqual({ cercanos: [{ ...cercanos[0], estadoId: 1 }, { ...tomado, estadoId: 4 }] })
   })
 
   it("rechaza un modo desconocido sin consultar", async () => {

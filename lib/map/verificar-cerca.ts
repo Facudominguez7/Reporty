@@ -1,15 +1,48 @@
 /** Reglas de selección y descarte de avisos de verificación en el mapa (#286). */
 import type { UbicacionPrecisa } from "@/lib/geolocalizacion/ubicacion-precisa"
-import { dentroDePosadas, describirDistancia, nombreElementoCercano, RADIO_CERCANOS_MINIMO, type ElementoCercano } from "@/lib/map/cercanos"
+import { dentroDePosadas, describirDistancia, nombreElementoCercano, RADIO_CERCANOS_MINIMO, redondearCoordenada, type ElementoCercano } from "@/lib/map/cercanos"
+import { distanciaEnMetros, type PuntoGeografico } from "@/lib/reportes/duplicados"
 import { enlaceAccionRapida } from "@/lib/reportes/sigue-igual"
 
 export const DISTANCIA_AVISO_VERIFICAR_M = 60
 export const PRECISION_MAXIMA_VERIFICAR_M = 30
 export const RADIO_CONSULTA = RADIO_CERCANOS_MINIMO
 export const DESCARTE_AVISO_MS = 24 * 60 * 60 * 1000
-export const MOVIMIENTO_MINIMO_CONSULTA_M = 10
-export const INTERVALO_MINIMO_CONSULTA_MS = 5_000
-export const INTERVALO_ACTUALIZAR_CONSULTA_MS = 60_000
+const MOVIMIENTO_MINIMO_CONSULTA_M = RADIO_CONSULTA - DISTANCIA_AVISO_VERIFICAR_M
+const INTERVALO_MINIMO_CONSULTA_MS = 15_000
+const VELOCIDAD_MAXIMA_AVISO_MPS = 15 / 3.6
+
+/** Lectura puntual del seguimiento GPS, con tiempo en ms y velocidad en m/s. */
+export type LecturaParaVerificar = UbicacionPrecisa & { instante: number; velocidadMps: number | null }
+
+/** Usa la velocidad del GPS; si falta, la estima con las dos últimas lecturas. */
+export function velocidadDeLectura(actual: LecturaParaVerificar, anterior: LecturaParaVerificar | null): number | null {
+  if (actual.velocidadMps !== null && Number.isFinite(actual.velocidadMps) && actual.velocidadMps >= 0) return actual.velocidadMps
+  if (!anterior || !(actual.instante > anterior.instante)) return null
+  return distanciaEnMetros(anterior, actual) * 1000 / (actual.instante - anterior.instante)
+}
+
+/** Usa el mismo punto redondeado que recibe el RPC para acotar la distancia real. */
+export function reporteVisibleParaVerificar(
+  reporte: ReporteCercano,
+  origen: PuntoGeografico,
+  actual: LecturaParaVerificar | null,
+): ReporteCercano | null {
+  if (!ubicacionAptaParaVerificar(actual) || (actual.velocidadMps ?? 0) > VELOCIDAD_MAXIMA_AVISO_MPS) return null
+  const puntoConsultado = { lat: redondearCoordenada(origen.lat), lon: redondearCoordenada(origen.lon) }
+  return reporte.metros + distanciaEnMetros(puntoConsultado, actual) <= DISTANCIA_AVISO_VERIFICAR_M ? reporte : null
+}
+
+/** Devuelve cuánto esperar para la consulta automática, o null si todavía falta moverse. */
+export function demoraConsultaVerificar(
+  anterior: { origen: PuntoGeografico; instante: number } | null,
+  actual: PuntoGeografico,
+  ahora: number,
+): number | null {
+  if (!anterior) return 0
+  if (distanciaEnMetros(anterior.origen, actual) < MOVIMIENTO_MINIMO_CONSULTA_M) return null
+  return Math.max(0, anterior.instante + INTERVALO_MINIMO_CONSULTA_MS - ahora)
+}
 
 /** Prepara el contenido de la notificación local de un reporte elegible. */
 export function prepararNotificacionVerificar(

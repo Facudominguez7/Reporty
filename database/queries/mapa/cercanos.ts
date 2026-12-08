@@ -49,3 +49,15 @@ export async function buscarCercanos({
     .map((fila) => ({ tipo: fila.tipo, id: Number(fila.id), titulo: fila.titulo ?? "", metros: Number(fila.metros) }))
   return { data: elementos, error: null }
 }
+
+/** Lee solo el estado público de los reportes encontrados por el RPC. */
+export async function leerEstadosCercanos(ids: number[]): Promise<Map<number, number>> {
+  if (ids.length === 0) return new Map()
+  const { data, error } = await createPublicClient()
+    .from("reportes")
+    .select("id, estado_id")
+    .in("id", ids)
+    .is("deleted_at", null)
+  if (error) throw error
+  return new Map((data ?? []).map(({ id, estado_id }) => [id, estado_id]))
+}

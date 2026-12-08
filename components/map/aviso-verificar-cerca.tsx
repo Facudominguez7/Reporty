@@ -7,7 +7,8 @@ import { accionReparado } from "@/components/sigue-igual/fila-sigue-igual"
 import { useSigueIgual } from "@/components/sigue-igual/use-sigue-igual"
 import { Button } from "@/components/ui/button"
 import { describirDistancia, nombreElementoCercano, type ElementoCercano } from "@/lib/map/cercanos"
-import { enlaceAccionRapida, type EstadoSigueIgual } from "@/lib/reportes/sigue-igual"
+import { REPORT_STATE_IDS } from "@/lib/authz/catalog"
+import { avisaReparadoSinFoto, enlaceAccionRapida, type EstadoSigueIgual } from "@/lib/reportes/sigue-igual"
 
 /** Muestra un reporte y usa la acción y la ficha habituales de confirmación rápida. */
 export function AvisoVerificarCerca({
@@ -20,6 +21,7 @@ export function AvisoVerificarCerca({
 }) {
   const control = useSigueIgual(reporte.id, estado, onVerificado)
   if (estado.participacion === "no") return null
+  const aceptaReparacion = reporte.estadoId === REPORT_STATE_IDS.PENDIENTE
 
   return (
     <section aria-label="Verificación cerca tuyo" className="mapa-vidrio-superficie pointer-events-auto w-[min(92vw,22rem)] rounded-2xl border p-3 text-sm shadow-md">
@@ -34,9 +36,15 @@ export function AvisoVerificarCerca({
         <Button type="button" variant="outline" size="sm" className="min-h-11 flex-1" disabled={control.guardando} onClick={() => void control.verificar()}>
           Sigue igual
         </Button>
-        <Button asChild variant="outline" size="sm" className="min-h-11 flex-1">
-          <a href={enlaceAccionRapida(reporte.id, accionReparado(estado), "/mapa")}>Está reparado</a>
-        </Button>
+        {avisaReparadoSinFoto(estado, aceptaReparacion) ? (
+          <Button type="button" variant="outline" size="sm" className="min-h-11 flex-1" disabled={control.guardando} onClick={() => void control.avisarReparado()}>
+            Está reparado
+          </Button>
+        ) : aceptaReparacion && (
+          <Button asChild variant="outline" size="sm" className="min-h-11 flex-1">
+            <a href={enlaceAccionRapida(reporte.id, accionReparado(estado), "/mapa")}>Está reparado</a>
+          </Button>
+        )}
       </div>
     </section>
   )

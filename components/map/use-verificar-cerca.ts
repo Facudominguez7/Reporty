@@ -9,11 +9,10 @@ import { mostrarNotificacionVerificar } from "./notificacion-verificar-cerca"
 import type { UbicacionPrecisa } from "@/lib/geolocalizacion/ubicacion-precisa"
 import { leerEstadoPermiso, pedirCercanos } from "@/lib/map/ubicacion-al-abrir"
 import {
-  guardarDescarteVerificar, INTERVALO_ACTUALIZAR_CONSULTA_MS, INTERVALO_MINIMO_CONSULTA_MS,
-  leerDescartesVerificar, MOVIMIENTO_MINIMO_CONSULTA_M, RADIO_CONSULTA, reportesEnDistanciaDeVerificar,
-  seleccionarReporteCercano, ubicacionAptaParaVerificar,
+  demoraConsultaVerificar, guardarDescarteVerificar, leerDescartesVerificar,
+  RADIO_CONSULTA, reportesEnDistanciaDeVerificar, reporteVisibleParaVerificar,
+  seleccionarReporteCercano, ubicacionAptaParaVerificar, type LecturaParaVerificar,
 } from "@/lib/map/verificar-cerca"
-import { distanciaEnMetros } from "@/lib/reportes/duplicados"
 import type { EstadoSigueIgual } from "@/lib/reportes/sigue-igual"
 import { leerEstadoSigueIgual } from "@/lib/reportes/sigue-igual-cliente"
 
@@ -29,7 +28,7 @@ function almacenLocal() {
 }
 
 /** Coordina el aviso automático y la comprobación manual durante la visita al mapa. */
-export function useVerificarCerca(ubicacion: UbicacionPrecisa | null) {
+export function useVerificarCerca(ubicacion: LecturaParaVerificar | null) {
   const [habilitado, setHabilitado] = useState(false)
   const [operador, setOperador] = useState(false)
   const [aviso, setAviso] = useState<Aviso | null>(null)
@@ -38,7 +37,6 @@ export function useVerificarCerca(ubicacion: UbicacionPrecisa | null) {
   const ultimoPedido = useRef<{ origen: UbicacionPrecisa; instante: number } | null>(null)
   const descartes = useRef<Record<number, number>>({})
   const verificados = useRef<Record<number, string | null>>({})
-  const lectura = useRef<UbicacionPrecisa | null>(null)
   const apta = ubicacionAptaParaVerificar(ubicacion) ? ubicacion : null
   const activa = habilitado && !operador
 
@@ -51,11 +49,8 @@ export function useVerificarCerca(ubicacion: UbicacionPrecisa | null) {
     const actualizar = () => {
       const permitir = leido && document.visibilityState === "visible" && (!permiso || permiso.state === "granted")
       permitido.current = permitir
-      if (!permitir) {
-        control.current?.abort()
-        ultimoPedido.current = null
-        setAviso(null)
-      }
+      if (!permitir) control.current?.abort()
+      if (permiso && permiso.state !== "granted") setAviso(null)
       setHabilitado(permitir)
     }
 
@@ -77,11 +72,6 @@ export function useVerificarCerca(ubicacion: UbicacionPrecisa | null) {
     }
   }, [])
 
-  useEffect(() => {
-    lectura.current = activa ? apta : null
-    if (!lectura.current) control.current?.abort()
-  }, [activa, apta])
-
   /** Consulta una sola lectura y aplica la disponibilidad de la cuenta y del dispositivo. */
   const consultar = useCallback(async (origen: UbicacionPrecisa, manual: boolean) => {
     if (!permitido.current || document.visibilityState !== "visible") return
@@ -90,9 +80,8 @@ export function useVerificarCerca(ubicacion: UbicacionPrecisa | null) {
     control.current = pedido
     ultimoPedido.current = { origen, instante: Date.now() }
 
-    /** Evita publicar un resultado de un mapa oculto o de una lectura que ya no sirve. */
-    const vigente = () => !pedido.signal.aborted && document.visibilityState === "visible" &&
-      lectura.current !== null && distanciaEnMetros(origen, lectura.current) < MOVIMIENTO_MINIMO_CONSULTA_M
+    /** Evita publicar el resultado de un pedido cancelado o de un mapa oculto. */
+    const vigente = () => !pedido.signal.aborted && permitido.current && document.visibilityState === "visible"
 
     try {
       const resultados = await pedirCercanos({ lat: origen.lat, lon: origen.lon, radio: RADIO_CONSULTA, solo: "para-verificar" }, pedido.signal)
@@ -133,18 +122,15 @@ export function useVerificarCerca(ubicacion: UbicacionPrecisa | null) {
     if (!activa || !apta) return
     let espera: ReturnType<typeof setTimeout>
 
-    /** Espera el intervalo mínimo; si no se movió, refresca con menos frecuencia. */
+    /** Programa un único pedido, sin sondear mientras la persona no se mueva. */
     const programar = () => {
-      const anterior = ultimoPedido.current
-      const seMovio = anterior && distanciaEnMetros(anterior.origen, apta) >= MOVIMIENTO_MINIMO_CONSULTA_M
-      const intervalo = seMovio ? INTERVALO_MINIMO_CONSULTA_MS : INTERVALO_ACTUALIZAR_CONSULTA_MS
-      const demora = anterior ? Math.max(0, anterior.instante + intervalo - Date.now()) : 0
+      const demora = demoraConsultaVerificar(ultimoPedido.current, apta, Date.now())
+      if (demora === null) return
       espera = setTimeout(() => {
-        // Un chequeo manual pudo haber movido el próximo turno mientras esperábamos.
-        if (ultimoPedido.current !== anterior) return programar()
         if (!permitido.current || document.visibilityState !== "visible") return
+        // Una consulta manual pudo cambiar el origen o el tiempo de espera.
+        if (demoraConsultaVerificar(ultimoPedido.current, apta, Date.now()) !== 0) return programar()
         void consultar(apta, false)
-        programar()
       }, demora)
     }
 
@@ -172,7 +158,7 @@ export function useVerificarCerca(ubicacion: UbicacionPrecisa | null) {
     setAviso((anterior) => anterior?.reporte.id === id ? null : anterior)
   }
 
-  const avisoVisible = activa && apta && aviso && distanciaEnMetros(aviso.origen, apta) < MOVIMIENTO_MINIMO_CONSULTA_M ? aviso : null
+  const avisoVisible = activa && aviso && reporteVisibleParaVerificar(aviso.reporte, aviso.origen, apta) ? aviso : null
   const reporteVisible = useRef<Aviso["reporte"] | null>(null)
   const idVisible = avisoVisible?.reporte.id
 
