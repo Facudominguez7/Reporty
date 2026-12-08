@@ -1,6 +1,7 @@
 /** Reglas de selección y descarte de avisos de verificación en el mapa (#286). */
 import type { UbicacionPrecisa } from "@/lib/geolocalizacion/ubicacion-precisa"
-import { dentroDePosadas, RADIO_CERCANOS_MINIMO, type ElementoCercano } from "@/lib/map/cercanos"
+import { dentroDePosadas, describirDistancia, nombreElementoCercano, RADIO_CERCANOS_MINIMO, type ElementoCercano } from "@/lib/map/cercanos"
+import { enlaceAccionRapida } from "@/lib/reportes/sigue-igual"
 
 export const DISTANCIA_AVISO_VERIFICAR_M = 60
 export const PRECISION_MAXIMA_VERIFICAR_M = 30
@@ -10,7 +11,30 @@ export const MOVIMIENTO_MINIMO_CONSULTA_M = 10
 export const INTERVALO_MINIMO_CONSULTA_MS = 5_000
 export const INTERVALO_ACTUALIZAR_CONSULTA_MS = 60_000
 
+/** Prepara el contenido de la notificación local de un reporte elegible. */
+export function prepararNotificacionVerificar(
+  reporte: ReporteCercano | null,
+  permiso: NotificationPermission | undefined,
+  ultima: number | undefined,
+  ahora: number,
+): { titulo: string; opciones: NotificationOptions & { vibrate: number[] } } | null {
+  if (!reporte || permiso !== "granted" || (ultima !== undefined && ahora - ultima < DESCARTE_AVISO_MS)) return null
+
+  return {
+    titulo: `${nombreElementoCercano(reporte)} · ${describirDistancia(reporte.metros)}`,
+    opciones: {
+      body: "Verificá cuando estés en un lugar seguro y no estés manejando.",
+      icon: "/favicon_io/maskable-icon-192x192.png",
+      lang: "es-AR",
+      tag: `verificar-cerca-${reporte.id}`,
+      vibrate: [150, 100, 150],
+      data: { url: enlaceAccionRapida(reporte.id, "verificar", "/mapa") },
+    },
+  }
+}
+
 const CLAVE_DESCARTES = "reporty:verificar-cerca-descartes"
+const CLAVE_NOTIFICACIONES = "reporty:verificar-cerca-notificaciones"
 type Descartes = Record<number, number>
 type ReporteCercano = ElementoCercano & { tipo: "reporte" }
 
@@ -46,10 +70,10 @@ export function seleccionarReporteCercano(
   return elegido
 }
 
-/** Lee solo descartes vigentes, tolerando almacenamiento inaccesible o datos rotos. */
-export function leerDescartesVerificar(almacen: Pick<Storage, "getItem"> | undefined, ahora: number): Descartes {
+/** Lee solo marcas vigentes, tolerando almacenamiento inaccesible o datos rotos. */
+function leerMarcas(almacen: Pick<Storage, "getItem"> | undefined, clave: string, ahora: number): Descartes {
   try {
-    const guardado: unknown = JSON.parse(almacen?.getItem(CLAVE_DESCARTES) ?? "{}")
+    const guardado: unknown = JSON.parse(almacen?.getItem(clave) ?? "{}")
     if (!guardado || typeof guardado !== "object" || Array.isArray(guardado)) return {}
     return Object.fromEntries(Object.entries(guardado).filter(([id, fecha]) =>
       /^[1-9]\d*$/.test(id) && typeof fecha === "number" && fecha <= ahora && ahora - fecha < DESCARTE_AVISO_MS,
@@ -59,13 +83,33 @@ export function leerDescartesVerificar(almacen: Pick<Storage, "getItem"> | undef
   }
 }
 
-/** Persiste únicamente IDs y fechas; sin almacenamiento, devuelve el descarte para esta visita. */
-export function guardarDescarteVerificar(almacen: Pick<Storage, "getItem" | "setItem"> | undefined, id: number, ahora: number): Descartes {
-  const descartes = { ...leerDescartesVerificar(almacen, ahora), [id]: ahora }
+/** Persiste únicamente IDs y fechas, sin alterar las marcas de otros tipos de aviso. */
+function guardarMarca(almacen: Pick<Storage, "getItem" | "setItem"> | undefined, clave: string, id: number, ahora: number): Descartes {
+  const marcas = { ...leerMarcas(almacen, clave, ahora), [id]: ahora }
   try {
-    almacen?.setItem(CLAVE_DESCARTES, JSON.stringify(descartes))
+    almacen?.setItem(clave, JSON.stringify(marcas))
   } catch {
     // El mapa igualmente puede recordarlo mientras esté abierto.
   }
-  return descartes
+  return marcas
+}
+
+/** Lee los descartes vigentes del aviso en el mapa. */
+export function leerDescartesVerificar(almacen: Pick<Storage, "getItem"> | undefined, ahora: number): Descartes {
+  return leerMarcas(almacen, CLAVE_DESCARTES, ahora)
+}
+
+/** Guarda un descarte del aviso en el mapa. */
+export function guardarDescarteVerificar(almacen: Pick<Storage, "getItem" | "setItem"> | undefined, id: number, ahora: number): Descartes {
+  return guardarMarca(almacen, CLAVE_DESCARTES, id, ahora)
+}
+
+/** Lee las notificaciones vigentes sin ocultar el aviso en el mapa. */
+export function leerNotificacionesVerificar(almacen: Pick<Storage, "getItem"> | undefined, ahora: number): Descartes {
+  return leerMarcas(almacen, CLAVE_NOTIFICACIONES, ahora)
+}
+
+/** Guarda una notificación sin registrar un descarte del aviso en el mapa. */
+export function guardarNotificacionVerificar(almacen: Pick<Storage, "getItem" | "setItem"> | undefined, id: number, ahora: number): Descartes {
+  return guardarMarca(almacen, CLAVE_NOTIFICACIONES, id, ahora)
 }

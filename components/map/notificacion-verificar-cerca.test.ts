@@ -1,0 +1,78 @@
+/** Pruebas del envío local desde el navegador. */
+import { afterEach, describe, expect, it, vi } from "vitest"
+
+import { mostrarNotificacionVerificar } from "./notificacion-verificar-cerca"
+
+const reporte = { tipo: "reporte", id: 7, titulo: "Bache", metros: 25 } as const
+
+/** Simula las APIs sin tocar permisos ni almacenamiento reales. */
+function simularNavegador(permiso: NotificationPermission) {
+  const pedirPermiso = vi.fn()
+  const mostrar = vi.fn().mockResolvedValue(undefined)
+  const registro = { showNotification: mostrar }
+  const listo = vi.fn(() => Promise.resolve(registro))
+  const datos = new Map<string, string>()
+  const almacen = {
+    getItem: vi.fn((clave: string) => datos.get(clave) ?? null),
+    setItem: vi.fn((clave: string, valor: string) => datos.set(clave, valor)),
+  }
+  vi.stubGlobal("Notification", { permission: permiso, requestPermission: pedirPermiso })
+  vi.stubGlobal("navigator", { serviceWorker: { get ready() { return listo() } } })
+  vi.stubGlobal("document", { visibilityState: "visible" })
+  return { almacen, listo, mostrar, pedirPermiso }
+}
+
+afterEach(() => vi.unstubAllGlobals())
+
+describe("mostrarNotificacionVerificar", () => {
+  it("usa el registro listo y no repite el aviso para el mismo reporte", async () => {
+    const { almacen, listo, mostrar, pedirPermiso } = simularNavegador("granted")
+    const senal = new AbortController().signal
+    await Promise.all([
+      mostrarNotificacionVerificar(reporte, senal, almacen),
+      mostrarNotificacionVerificar({ ...reporte, metros: 20 }, senal, almacen),
+    ])
+    await mostrarNotificacionVerificar(reporte, senal, almacen)
+    expect(listo).toHaveBeenCalled()
+    expect(mostrar).toHaveBeenCalledExactlyOnceWith("Bache · a 25 m", expect.objectContaining({
+      tag: "verificar-cerca-7", data: { url: "/reportes/7?returnTo=%2Fmapa&accion=verificar" },
+    }))
+    expect(almacen.setItem).toHaveBeenCalledOnce()
+    expect(pedirPermiso).not.toHaveBeenCalled()
+  })
+
+  it("no pide permiso ni registra intentos si el permiso no está concedido", async () => {
+    const { almacen, listo, mostrar, pedirPermiso } = simularNavegador("default")
+    await mostrarNotificacionVerificar(reporte, new AbortController().signal, almacen)
+    expect(listo).not.toHaveBeenCalled()
+    expect(mostrar).not.toHaveBeenCalled()
+    expect(pedirPermiso).not.toHaveBeenCalled()
+    expect(almacen.setItem).not.toHaveBeenCalled()
+  })
+
+  it("no muestra ni registra un aviso que desaparece antes de que el registro esté listo", async () => {
+    const { almacen, mostrar } = simularNavegador("granted")
+    const control = new AbortController()
+    const pendiente = mostrarNotificacionVerificar({ ...reporte, id: 9 }, control.signal, almacen)
+    control.abort()
+    await pendiente
+    expect(mostrar).not.toHaveBeenCalled()
+    expect(almacen.setItem).not.toHaveBeenCalled()
+  })
+
+  it("no interrumpe el mapa si faltan las APIs o si el registro no puede mostrar la notificación", async () => {
+    const { almacen, mostrar } = simularNavegador("granted")
+    const otroReporte = { ...reporte, id: 8 }
+    const senal = new AbortController().signal
+    mostrar.mockRejectedValue(new Error("No disponible"))
+    await expect(mostrarNotificacionVerificar(otroReporte, senal, almacen)).resolves.toBeUndefined()
+    expect(mostrar).toHaveBeenCalledOnce()
+    vi.stubGlobal("navigator", {})
+    await expect(mostrarNotificacionVerificar({ ...reporte, id: 10 }, senal, almacen)).resolves.toBeUndefined()
+    simularNavegador("granted")
+    vi.stubGlobal("Notification", undefined)
+    await expect(mostrarNotificacionVerificar({ ...reporte, id: 11 }, senal, almacen)).resolves.toBeUndefined()
+    expect(almacen.setItem).toHaveBeenCalledOnce()
+    expect(mostrar).toHaveBeenCalledOnce()
+  })
+})

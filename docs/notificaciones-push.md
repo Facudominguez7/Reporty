@@ -28,6 +28,14 @@ solas a toda cuenta registrada que todavía no las activó en ese dispositivo:
 Al activarlas, todos los tipos quedan prendidos; los interruptores sirven para apagar alguno.
 Los invitados no reciben push.
 
+## Aviso local de verificación cercana
+
+Mientras Reporty está abierto y el mapa está visible, el aviso de un reporte cercano también puede
+mostrar una notificación del dispositivo si ya diste permiso. El mapa no pide ese permiso.
+Al tocarla, se abre la confirmación rápida del reporte. El aviso respeta las 24 h del descarte
+y los 7 días después de verificar; no se repite en cada lectura de GPS. No es un envío Web Push
+del servidor y no detecta reportes cerca tuyo con Reporty cerrado.
+
 ## Piezas
 
 | Pieza | Archivo |

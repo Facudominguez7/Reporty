@@ -1,7 +1,7 @@
 /** Pruebas de selección y descarte de avisos cercanos. */
 import { describe, expect, it, vi } from "vitest"
 
-import { DESCARTE_AVISO_MS, guardarDescarteVerificar, leerDescartesVerificar, seleccionarReporteCercano } from "./verificar-cerca"
+import { DESCARTE_AVISO_MS, guardarDescarteVerificar, leerDescartesVerificar, prepararNotificacionVerificar, seleccionarReporteCercano } from "./verificar-cerca"
 
 const ahora = Date.UTC(2026, 11, 8)
 const ubicacion = { lat: -27.37, lon: -55.9, precision: 30 }
@@ -33,6 +33,36 @@ describe("seleccionarReporteCercano", () => {
     expect(elegir(ubicacion, [reporte], { 7: new Date(ahora + 1).toISOString() }, {}, ahora)).toBeNull()
     expect(elegir(ubicacion, [reporte], { 7: new Date(ahora).toISOString() }, {}, ahora)).toBe(reporte)
     expect(elegir(ubicacion, [reporte], {}, {}, ahora)).toBeNull()
+  })
+})
+
+describe("notificación local de verificación", () => {
+  it("solo se prepara para un aviso visible con permiso ya concedido", () => {
+    for (const permiso of [undefined, "default", "denied"] as const) {
+      expect(prepararNotificacionVerificar(reporte, permiso, undefined, ahora)).toBeNull()
+    }
+    expect(prepararNotificacionVerificar(null, "granted", undefined, ahora)).toBeNull()
+  })
+
+  it("incluye el reporte, la distancia, la recomendación y la confirmación rápida", () => {
+    expect(prepararNotificacionVerificar(reporte, "granted", undefined, ahora)).toEqual({
+      titulo: "Bache · a 60 m",
+      opciones: {
+        body: "Verificá cuando estés en un lugar seguro y no estés manejando.",
+        icon: "/favicon_io/maskable-icon-192x192.png",
+        lang: "es-AR",
+        tag: "verificar-cerca-7",
+        vibrate: [150, 100, 150],
+        data: { url: "/reportes/7?returnTo=%2Fmapa&accion=verificar" },
+      },
+    })
+  })
+
+  it("no repite dentro de 24 h y sigue la disponibilidad de verificación", () => {
+    expect(prepararNotificacionVerificar(reporte, "granted", ahora - DESCARTE_AVISO_MS + 1, ahora)).toBeNull()
+    expect(prepararNotificacionVerificar(reporte, "granted", ahora - DESCARTE_AVISO_MS, ahora)).not.toBeNull()
+    const candidato = elegir(ubicacion, [reporte], { 7: new Date(ahora + 1).toISOString() }, {}, ahora)
+    expect(prepararNotificacionVerificar(candidato, "granted", ahora - DESCARTE_AVISO_MS, ahora)).toBeNull()
   })
 })
 

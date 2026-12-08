@@ -4,6 +4,8 @@
 import { useCallback, useEffect, useRef, useState } from "react"
 import { toast } from "sonner"
 
+import { mostrarNotificacionVerificar } from "./notificacion-verificar-cerca"
+
 import type { UbicacionPrecisa } from "@/lib/geolocalizacion/ubicacion-precisa"
 import { leerEstadoPermiso, pedirCercanos } from "@/lib/map/ubicacion-al-abrir"
 import {
@@ -170,8 +172,26 @@ export function useVerificarCerca(ubicacion: UbicacionPrecisa | null) {
     setAviso((anterior) => anterior?.reporte.id === id ? null : anterior)
   }
 
+  const avisoVisible = activa && apta && aviso && distanciaEnMetros(aviso.origen, apta) < MOVIMIENTO_MINIMO_CONSULTA_M ? aviso : null
+  const reporteVisible = useRef<Aviso["reporte"] | null>(null)
+  const idVisible = avisoVisible?.reporte.id
+
+  useEffect(() => {
+    reporteVisible.current = avisoVisible?.reporte ?? null
+  }, [avisoVisible])
+
+  useEffect(() => {
+    const reporte = reporteVisible.current
+    if (!reporte) return
+
+    // Dispara solo al aparecer el aviso, no al actualizar la distancia del mismo reporte.
+    const entrega = new AbortController()
+    void mostrarNotificacionVerificar(reporte, entrega.signal, almacenLocal())
+    return () => entrega.abort()
+  }, [idVisible])
+
   return {
-    aviso: activa && apta && aviso && distanciaEnMetros(aviso.origen, apta) < MOVIMIENTO_MINIMO_CONSULTA_M ? aviso : null,
+    aviso: avisoVisible,
     verificarAhora: operador ? undefined : verificarAhora,
     cerrar,
     alVerificar,

@@ -20,7 +20,7 @@ Objective: while `/mapa` is open and visible, a person who opts in gets a non-in
 | T1 | S2, S3, S5, S7 | worker | pending | pure logic: candidate selection, accuracy filter, cooldown store + tests |
 | T2 | S1, S4, S6, S7 | worker | pending | hook + opt-in + prompt on /mapa, manual button + tests |
 | T3 | S1-S7 | inline | done | lint 0 errors; tsc: no errors in touched files (15 pre-existing); vitest 174 focused green, full suite only the 3 pre-existing failures; emulator L5 |
-| T4 | S8 | worker | pending | |
+| T4 | S8 | worker | pending | Notificación local implementada; RED: 5 fallas esperadas; GREEN: 164/164; suite: 3378 pasaron, 3 fallas preexistentes y 1 omitida; lint: 0 errores, 13 advertencias. Pendiente: verificar tipos sin reescribir el caché incremental del repo. |
 
 ## Log
 
