@@ -31,10 +31,15 @@ Los invitados no reciben push.
 ## Aviso local de verificación cercana
 
 Mientras Reporty está abierto y el mapa está visible, el aviso de un reporte cercano también puede
-mostrar una notificación del dispositivo si ya diste permiso. El mapa no pide ese permiso.
-Al tocarla, se abre la confirmación rápida del reporte. El aviso respeta las 24 h del descarte
-y los 7 días después de verificar; no se repite en cada lectura de GPS. No es un envío Web Push
-del servidor y no detecta reportes cerca tuyo con Reporty cerrado.
+mostrar una notificación del dispositivo si ya diste permiso. Si todavía no decidiste y el
+navegador puede notificar, el aviso ofrece «Avisarme cuando pase cerca de otro». El diálogo se
+abre solo al tocar ese botón. Si aceptás, ese reporte no vuelve a notificar y, cuando las push
+están disponibles para tu cuenta, también se suscribe el dispositivo. La invitación general
+queda silenciada por 14 días en ese navegador.
+
+Al tocar la notificación, se abre la confirmación rápida del reporte. El aviso respeta las 24 h
+del descarte y los 7 días después de verificar; no se repite en cada lectura de GPS. Este aviso
+cercano no es un envío Web Push del servidor y no funciona con Reporty cerrado.
 
 ## Piezas
 

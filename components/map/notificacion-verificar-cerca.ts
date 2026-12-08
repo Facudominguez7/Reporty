@@ -6,6 +6,30 @@ import {
 
 const ultimasEnMemoria = new Map<number, number>()
 
+/** Accede al almacenamiento sin romper el mapa si el navegador lo bloquea. */
+export function almacenLocalVerificar() {
+  try { return window.localStorage } catch { return undefined }
+}
+
+/** Indica si el navegador puede pedir permiso y todavía no recibió una decisión. */
+export function permisoPendienteParaVerificar(): boolean {
+  return typeof Notification !== "undefined" && typeof Notification.requestPermission === "function" &&
+    Notification.permission === "default" && typeof navigator !== "undefined" && Boolean(navigator.serviceWorker)
+}
+
+/** Recuerda que el reporte ya se mostró, sin descartar su aviso en pantalla. */
+export function recordarNotificacionVerificar(
+  id: number,
+  ahora: number,
+  almacen?: Pick<Storage, "getItem" | "setItem">,
+): void {
+  for (const [anterior, instante] of ultimasEnMemoria) {
+    if (ahora - instante >= DESCARTE_AVISO_MS) ultimasEnMemoria.delete(anterior)
+  }
+  ultimasEnMemoria.set(id, ahora)
+  guardarNotificacionVerificar(almacen, id, ahora)
+}
+
 /** Muestra la notificación local sin solicitar permisos ni afectar el aviso en pantalla. */
 export async function mostrarNotificacionVerificar(
   reporte: NonNullable<ReturnType<typeof seleccionarReporteCercano>>,
@@ -25,12 +49,8 @@ export async function mostrarNotificacionVerificar(
     const mensaje = prepararNotificacionVerificar(reporte, Notification.permission, marca, ahora)
     if (!mensaje) return
 
-    for (const [id, instante] of ultimasEnMemoria) {
-      if (ahora - instante >= DESCARTE_AVISO_MS) ultimasEnMemoria.delete(id)
-    }
     // Se reserva antes del envío para no repetirlo si dos avisos esperan el mismo registro.
-    ultimasEnMemoria.set(reporte.id, ahora)
-    guardarNotificacionVerificar(almacen, reporte.id, ahora)
+    recordarNotificacionVerificar(reporte.id, ahora, almacen)
     await registro.showNotification(mensaje.titulo, mensaje.opciones)
   } catch {
     // El aviso del mapa sigue disponible aunque el dispositivo no pueda notificar.

@@ -99,7 +99,7 @@ type MapaPorZonaProps = {
 function MapaPorZona({ contenidoInicial, filtros, mascotas, layer, focoReporte, filtrosActivos }: MapaPorZonaProps) {
   const { contenido, alCambiarZona, estado, reintentar } = useContenidoZonaMapa(contenidoInicial, filtros)
   const cerca = useUbicacionCercana()
-  const { aviso, verificarAhora, cerrar, alVerificar } = useVerificarCerca(cerca.ubicacionParaVerificar)
+  const { aviso, optIn, verificarAhora, cerrar, alVerificar } = useVerificarCerca(cerca.ubicacionParaVerificar)
   // Memorizada: el mapa solo redibuja el punto y el círculo si cambian la ubicación o el radio.
   const ubicacionPersona = useMemo(
     () => (cerca.ubicacion ? { lat: cerca.ubicacion.lat, lon: cerca.ubicacion.lon, radio: cerca.radio } : null),
@@ -136,6 +136,7 @@ function MapaPorZona({ contenidoInicial, filtros, mascotas, layer, focoReporte, 
           key={aviso.reporte.id}
           reporte={aviso.reporte}
           estado={aviso.estado}
+          optIn={optIn}
           onCerrar={() => cerrar(aviso.reporte.id)}
           onVerificado={(nuevoEstado) => alVerificar(aviso.reporte.id, nuevoEstado)}
         />

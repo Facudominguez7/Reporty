@@ -4,7 +4,12 @@
 import { useCallback, useEffect, useRef, useState } from "react"
 import { toast } from "sonner"
 
-import { mostrarNotificacionVerificar } from "./notificacion-verificar-cerca"
+import { obtenerEstadoPushAction } from "@/app/cuenta/push-actions"
+import { navegadorSoportaPush } from "@/lib/push/cliente"
+import type { OptInVerificar } from "./aviso-verificar-cerca"
+import {
+  almacenLocalVerificar, mostrarNotificacionVerificar, permisoPendienteParaVerificar,
+} from "./notificacion-verificar-cerca"
 
 import type { UbicacionPrecisa } from "@/lib/geolocalizacion/ubicacion-precisa"
 import { leerEstadoPermiso, pedirCercanos } from "@/lib/map/ubicacion-al-abrir"
@@ -22,16 +27,12 @@ type Aviso = {
   origen: UbicacionPrecisa
 }
 
-/** Accede al almacenamiento sin romper el mapa si el navegador lo bloquea. */
-function almacenLocal() {
-  try { return window.localStorage } catch { return undefined }
-}
-
-/** Coordina el aviso automático y la comprobación manual durante la visita al mapa. */
+/** Coordina la verificación y prepara el opt-in sin pedir permiso durante la visita al mapa. */
 export function useVerificarCerca(ubicacion: LecturaParaVerificar | null) {
   const [habilitado, setHabilitado] = useState(false)
   const [operador, setOperador] = useState(false)
   const [aviso, setAviso] = useState<Aviso | null>(null)
+  const [optIn, setOptIn] = useState<OptInVerificar | null>(null)
   const control = useRef<AbortController | null>(null)
   const permitido = useRef(false)
   const ultimoPedido = useRef<{ origen: UbicacionPrecisa; instante: number } | null>(null)
@@ -102,7 +103,7 @@ export function useVerificarCerca(ubicacion: LecturaParaVerificar | null) {
       }))
       const ahora = Date.now()
       const reporte = seleccionarReporteCercano(origen, cercanos, disponibilidad, {
-        ...leerDescartesVerificar(almacenLocal(), ahora), ...descartes.current,
+        ...leerDescartesVerificar(almacenLocalVerificar(), ahora), ...descartes.current,
       }, ahora)
       const estado = reporte ? porId[reporte.id] : null
       setAviso(reporte && estado ? { reporte, estado: { ...estado, disponibleDesde: null }, origen } : null)
@@ -148,7 +149,7 @@ export function useVerificarCerca(ubicacion: LecturaParaVerificar | null) {
 
   /** Recuerda el descarte durante 24 h, también sin acceso a localStorage en esta visita. */
   const cerrar = (id: number) => {
-    descartes.current = { ...descartes.current, ...guardarDescarteVerificar(almacenLocal(), id, Date.now()) }
+    descartes.current = { ...descartes.current, ...guardarDescarteVerificar(almacenLocalVerificar(), id, Date.now()) }
     setAviso((anterior) => anterior?.reporte.id === id ? null : anterior)
   }
 
@@ -161,6 +162,22 @@ export function useVerificarCerca(ubicacion: LecturaParaVerificar | null) {
   const avisoVisible = activa && aviso && reporteVisibleParaVerificar(aviso.reporte, aviso.origen, apta) ? aviso : null
   const reporteVisible = useRef<Aviso["reporte"] | null>(null)
   const idVisible = avisoVisible?.reporte.id
+  const hayAviso = Boolean(avisoVisible)
+
+  useEffect(() => {
+    if (!hayAviso || optIn || !permisoPendienteParaVerificar()) return
+    let vigente = true
+
+    void navigator.serviceWorker.ready.then(async (registro) => {
+      if (!vigente || typeof registro.showNotification !== "function") return
+      const estadoPush = navegadorSoportaPush() && registro.pushManager
+        ? await obtenerEstadoPushAction().catch(() => null)
+        : null
+      if (vigente) setOptIn({ registro, clavePublica: estadoPush?.disponible ? estadoPush.clavePublica : null })
+    }).catch(() => {})
+
+    return () => { vigente = false }
+  }, [hayAviso, optIn])
 
   useEffect(() => {
     reporteVisible.current = avisoVisible?.reporte ?? null
@@ -172,12 +189,13 @@ export function useVerificarCerca(ubicacion: LecturaParaVerificar | null) {
 
     // Dispara solo al aparecer el aviso, no al actualizar la distancia del mismo reporte.
     const entrega = new AbortController()
-    void mostrarNotificacionVerificar(reporte, entrega.signal, almacenLocal())
+    void mostrarNotificacionVerificar(reporte, entrega.signal, almacenLocalVerificar())
     return () => entrega.abort()
   }, [idVisible])
 
   return {
     aviso: avisoVisible,
+    optIn,
     verificarAhora: operador ? undefined : verificarAhora,
     cerrar,
     alVerificar,
