@@ -418,6 +418,17 @@ describe("pedirCercanos", () => {
     expect(cercanos).toEqual([{ tipo: "reporte", id: 7, titulo: "Bache", metros: 90 }])
   })
 
+  it("manda el modo de verificación solo cuando se pide", async () => {
+    const fetchFalso = vi.fn().mockResolvedValue(new Response(JSON.stringify({ cercanos: [] })))
+    const signal = new AbortController().signal
+
+    await expect(pedirCercanos({ lat: -27.37, lon: -55.9, radio: 100, solo: "para-verificar" }, signal, fetchFalso)).resolves.toEqual([])
+    const [url, opciones] = fetchFalso.mock.calls[0]
+    expect(url).toBe("/api/mapa/cerca")
+    expect(opciones.signal).toBe(signal)
+    expect(JSON.parse(opciones.body)).toEqual({ lat: -27.37, lon: -55.9, radio: 100, solo: "para-verificar" })
+  })
+
   it("lanza si el servidor responde con error", async () => {
     const fetchFalso = vi.fn().mockResolvedValue(new Response("{}", { status: 500 }))
 
@@ -475,6 +486,24 @@ describe("seguirUbicacion", () => {
     leer(-34.6, -58.38)
 
     expect(alMover).not.toHaveBeenCalled()
+  })
+
+  it("avisa si se revoca el permiso o sale de Posadas, sin pedir otra posición", () => {
+    const { geo, leer } = geoSeguimiento()
+    const alMover = vi.fn()
+    const invalidar = vi.fn()
+
+    seguirUbicacion(geo as unknown as Geolocation, alMover, invalidar)
+    const [, fallo] = geo.watchPosition.mock.calls[0] as unknown as [PositionCallback, PositionErrorCallback]
+    leer(-27.37, -55.9)
+    fallo({ code: 2 } as GeolocationPositionError)
+    expect(invalidar).not.toHaveBeenCalled()
+    fallo({ code: 1 } as GeolocationPositionError)
+    leer(-34.6, -58.38)
+
+    expect(invalidar).toHaveBeenCalledTimes(2)
+    expect(alMover).toHaveBeenCalledTimes(1)
+    expect(geo.getCurrentPosition).not.toHaveBeenCalled()
   })
 
   it("al detenerlo deja de usar el GPS", () => {

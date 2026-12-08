@@ -22,22 +22,25 @@ export type ErrorCercanos = { code?: string; message: string }
  * @param parametros.lat - Latitud ya redondeada y dentro de Posadas.
  * @param parametros.lon - Longitud ya redondeada y dentro de Posadas.
  * @param parametros.radio - Radio en metros, de 100 a 2000.
+ * @param parametros.estados - Estados de reporte; por defecto los del mapa.
  * @returns Los elementos cercanos, o el error de la consulta.
  */
 export async function buscarCercanos({
   lat,
   lon,
   radio,
+  estados = ESTADOS_MAPA,
 }: {
   lat: number
   lon: number
   radio: number
+  estados?: readonly number[]
 }): Promise<{ data: ElementoCercano[]; error: ErrorCercanos | null }> {
   const { data, error } = await createPublicClient().rpc("cerca_de", {
     lat,
     lon,
     radio_m: radio,
-    estados: [...ESTADOS_MAPA],
+    estados: [...estados],
   })
   if (error) return { data: [], error }
 

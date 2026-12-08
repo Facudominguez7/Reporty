@@ -58,12 +58,13 @@ function leerEnApp(): boolean {
 /**
  * Mantiene la ubicación de la persona, el radio elegido y los cercanos.
  *
- * @returns `ubicacion` (o `null` si no hay), `aproximada`, `avisoDenegado`, `avisoFallo` (su estado, o
+ * @returns `ubicacion` (o `null` si no hay), `ubicacionParaVerificar` (se invalida al perder permiso, salir de Posadas u ocultar el mapa), `aproximada`, `avisoDenegado`, `avisoFallo` (su estado, o
  *   `null`) con `reintentarUbicacion`, `enApp`, `cerrarAviso`,
  *   `pedidoCentrar` (crece cuando el mapa debe volver a centrarse en la persona), `radio` y `setRadio`, `estado` y `cercanos` de la búsqueda, y `reintentar`.
  */
 export function useUbicacionCercana() {
   const [ubicacion, setUbicacion] = useState<UbicacionPrecisa | null>(null)
+  const [ubicacionParaVerificar, setUbicacionParaVerificar] = useState<UbicacionPrecisa | null>(null)
   // Punto de la última búsqueda de cercanos: solo cambia cuando la persona se alejó más de 100 m.
   const [puntoBusqueda, setPuntoBusqueda] = useState<PuntoGeografico | null>(null)
   const [avisoDenegado, setAvisoDenegado] = useState(false)
@@ -88,6 +89,7 @@ export function useUbicacionCercana() {
   const alUbicar = useCallback((nueva: UbicacionPrecisa) => {
     ultimaRef.current = nueva
     setUbicacion(nueva)
+    if (document.visibilityState === "visible") setUbicacionParaVerificar(nueva)
     setAvisoFallo(null)
     setAvisoDenegado(false)
     setPuntoBusqueda((anterior) =>
@@ -234,10 +236,15 @@ export function useUbicacionCercana() {
       alUbicar(nueva)
     }
 
+    /** Invalida la lectura para el aviso sin borrar el punto histórico que muestra el mapa. */
+    const invalidarVerificacion = () => setUbicacionParaVerificar(null)
+
+    /** Mantiene el único seguimiento GPS del mapa mientras está visible. */
     const actualizar = () => {
       if (document.visibilityState === "visible") {
-        detener ??= seguirUbicacion(navigator.geolocation, alMover)
+        detener ??= seguirUbicacion(navigator.geolocation, alMover, invalidarVerificacion)
       } else {
+        invalidarVerificacion()
         if (detener) alSalir = ultimaRef.current
         detener?.()
         detener = null
@@ -270,6 +277,7 @@ export function useUbicacionCercana() {
 
   return {
     ubicacion,
+    ubicacionParaVerificar,
     aproximada: ubicacion ? esUbicacionAproximada(ubicacion.precision) : false,
     avisoDenegado,
     avisoFallo,

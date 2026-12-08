@@ -1,0 +1,52 @@
+/** Pruebas de selección y descarte de avisos cercanos. */
+import { describe, expect, it, vi } from "vitest"
+
+import { DESCARTE_AVISO_MS, guardarDescarteVerificar, leerDescartesVerificar, seleccionarReporteCercano } from "./verificar-cerca"
+
+const ahora = Date.UTC(2026, 11, 8)
+const ubicacion = { lat: -27.37, lon: -55.9, precision: 30 }
+const reporte = { tipo: "reporte", id: 7, titulo: "Bache", metros: 60 } as const
+const elegir = seleccionarReporteCercano
+
+describe("seleccionarReporteCercano", () => {
+  it("elige el más cercano dentro de 60 m, no mascotas ni reportes más lejanos", () => {
+    const otro = { ...reporte, id: 8, metros: 25 }
+    const mascota = { ...reporte, tipo: "mascota", id: 9, metros: 10 } as const
+    expect(elegir(ubicacion, [reporte, mascota, otro], { 7: null, 8: null, 9: null }, {}, ahora)).toBe(otro)
+    expect(elegir(ubicacion, [reporte], { 7: null }, {}, ahora)).toBe(reporte)
+    expect(elegir(ubicacion, [{ ...reporte, metros: 60.01 }, mascota], { 7: null, 9: null }, {}, ahora)).toBeNull()
+  })
+
+  it("no avisa sin posición o con precisión insuficiente", () => {
+    for (const lectura of [null, { ...ubicacion, precision: 30.01 }]) {
+      expect(elegir(lectura, [reporte], { 7: null }, {}, ahora)).toBeNull()
+    }
+  })
+
+  it("respeta las 24 h del descarte, incluso en el límite", () => {
+    expect(elegir(ubicacion, [reporte], { 7: null }, { 7: ahora - DESCARTE_AVISO_MS + 1 }, ahora)).toBeNull()
+    expect(elegir(ubicacion, [reporte], { 7: null }, { 7: ahora - DESCARTE_AVISO_MS }, ahora)).toBe(reporte)
+    expect(elegir(ubicacion, [reporte], { 7: null }, { 7: ahora - DESCARTE_AVISO_MS - 1 }, ahora)).toBe(reporte)
+  })
+
+  it("respeta disponibleDesde y no supone disponibilidad si la lectura falta", () => {
+    expect(elegir(ubicacion, [reporte], { 7: new Date(ahora + 1).toISOString() }, {}, ahora)).toBeNull()
+    expect(elegir(ubicacion, [reporte], { 7: new Date(ahora).toISOString() }, {}, ahora)).toBe(reporte)
+    expect(elegir(ubicacion, [reporte], {}, {}, ahora)).toBeNull()
+  })
+})
+
+describe("descartes del dispositivo", () => {
+  it("depura descartes vencidos y persiste solo IDs y fechas", () => {
+    const almacen = { getItem: vi.fn().mockReturnValue(JSON.stringify({ 3: ahora - DESCARTE_AVISO_MS, lat: -27 })), setItem: vi.fn() }
+    expect(guardarDescarteVerificar(almacen, 7, ahora)).toEqual({ 7: ahora })
+    expect(almacen.setItem).toHaveBeenCalledExactlyOnceWith("reporty:verificar-cerca-descartes", JSON.stringify({ 7: ahora }))
+  })
+
+  it("tolera almacenamiento ausente, roto o bloqueado", () => {
+    expect(leerDescartesVerificar(undefined, ahora)).toEqual({})
+    expect(leerDescartesVerificar({ getItem: () => "{" }, ahora)).toEqual({})
+    const bloqueado = { getItem: () => { throw new Error("Bloqueado") }, setItem: () => { throw new Error("Bloqueado") } }
+    expect(guardarDescarteVerificar(bloqueado, 7, ahora)).toEqual({ 7: ahora })
+  })
+})

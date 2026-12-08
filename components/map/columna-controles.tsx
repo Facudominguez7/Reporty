@@ -6,7 +6,7 @@
  */
 import { useState } from "react"
 import Link from "next/link"
-import { CircleHelp, Ellipsis, HeartHandshake, Loader2, LocateFixed, Minus, Phone, Plus, SlidersHorizontal, TriangleAlert } from "lucide-react"
+import { CircleCheck, CircleHelp, Ellipsis, HeartHandshake, Loader2, LocateFixed, Minus, Phone, Plus, SlidersHorizontal, TriangleAlert } from "lucide-react"
 
 import { ContactsDialog } from "@/components/contacts-dialog"
 import { HowToUseDialog } from "@/components/how-to-use-dialog"
@@ -27,6 +27,8 @@ type ColumnaControlesProps = {
     estado: EstadoCercanos
     onAlternar: () => void
   }
+  /** Búsqueda puntual de reportes por verificar, sin pedir otra ubicación. */
+  onVerificarCerca?: () => void
   /** Zoom del mapa, que solo se muestra en escritorio. */
   zoom?: { acercar: () => void; alejar: () => void }
   /** Avisa que se abrió el menú, para cerrar los otros paneles. */
@@ -47,7 +49,7 @@ function Insignia({ children }: { children: string }) {
 }
 
 /** Columna de controles del mapa. */
-export function ColumnaControles({ layer, filtrosActivos, cerca, zoom, onAbrirMenu }: ColumnaControlesProps) {
+export function ColumnaControles({ layer, filtrosActivos, cerca, zoom, onAbrirMenu, onVerificarCerca }: ColumnaControlesProps) {
   // Los diálogos viven fuera del menú: si fueran parte de él, se desmontarían al cerrarlo.
   const [dialogo, setDialogo] = useState<"ayuda" | "contactos" | null>(null)
   const etiquetaFiltros = filtrosActivos > 0
@@ -86,6 +88,12 @@ export function ColumnaControles({ layer, filtrosActivos, cerca, zoom, onAbrirMe
               <Phone className="size-4.5" aria-hidden="true" />
               Contactos útiles
             </DropdownMenuItem>
+            {onVerificarCerca && (
+              <DropdownMenuItem className={CLASE_OPCION} onSelect={onVerificarCerca}>
+                <CircleCheck className="size-4.5" aria-hidden="true" />
+                Verificar reportes cerca mío
+              </DropdownMenuItem>
+            )}
             <DropdownMenuItem asChild className={CLASE_OPCION}>
               <Link href="/donar">
                 <HeartHandshake className="size-4.5" aria-hidden="true" />

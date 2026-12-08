@@ -36,6 +36,24 @@ describe("POST /api/mapa/cerca", () => {
     expect(await respuesta.json()).toEqual({ cercanos })
   })
 
+  it("para verificar busca solo estados pendientes y responde solo con reportes", async () => {
+    const respuesta = await pedir({ lat: -27.37, lon: -55.9, radio: 100, solo: "para-verificar" })
+
+    expect(mocks.buscarCercanos).toHaveBeenCalledExactlyOnceWith({ lat: -27.37, lon: -55.9, radio: 100, estados: [1, 4] })
+    expect(respuesta.status).toBe(200)
+    expect(respuesta.headers.get("Cache-Control")).toBe("no-store")
+    expect(await respuesta.json()).toEqual({ cercanos: [cercanos[0]] })
+  })
+
+  it("rechaza un modo desconocido sin consultar", async () => {
+    const respuesta = await pedir({ lat: -27.37, lon: -55.9, radio: 100, solo: "reparados" })
+
+    expect(respuesta.status).toBe(400)
+    expect(respuesta.headers.get("Cache-Control")).toBe("no-store")
+    expect(await respuesta.json()).toEqual({ error: "Parámetros inválidos" })
+    expect(mocks.buscarCercanos).not.toHaveBeenCalled()
+  })
+
   it.each([
     ["fuera de Posadas", { lat: -34.6037, lon: -58.3816, radio: 500 }],
     ["con un radio menor que 100 m", { lat: -27.37, lon: -55.9, radio: 99 }],

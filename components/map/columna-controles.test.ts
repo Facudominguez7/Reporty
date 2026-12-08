@@ -40,6 +40,11 @@ describe("ColumnaControles", () => {
     expect(html).toContain('href="/donar"')
   })
 
+  it("ofrece una búsqueda manual si el mapa la habilita", () => {
+    expect(dibujar({ onVerificarCerca: vi.fn() })).toContain("Verificar reportes cerca mío")
+    expect(dibujar()).not.toContain("Verificar reportes cerca mío")
+  })
+
   it("el zoom se ofrece solo en escritorio", () => {
     expect(dibujar()).not.toContain("Acercar")
     const html = dibujar({ zoom: { acercar: vi.fn(), alejar: vi.fn() } })
