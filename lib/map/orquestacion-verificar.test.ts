@@ -2,10 +2,11 @@
 import { describe, expect, it, vi } from "vitest"
 import type { EstadoSigueIgual } from "@/lib/reportes/sigue-igual"
 import { distanciaEnMetros } from "@/lib/reportes/duplicados"
+import * as reglasVerificar from "./verificar-cerca"
 import { DESCARTE_AVISO_MS, type LecturaParaVerificar } from "./verificar-cerca"
 import {
   comprobarReportes, conservarLote, demoraAutomatica, elegirAviso, mensajeInicioManual, mensajeResultadoManual,
-  pedidoVigente, reportesAComprobar, resolverLote, unirDescartes,
+  pedidoVigente, registrarResultadoAutomatico, reportesAComprobar, resolverLote, unirDescartes, type IntentoVerificar,
 } from "./orquestacion-verificar"
 
 const ahora = Date.UTC(2026, 11, 8)
@@ -52,12 +53,38 @@ describe("orquestación de la verificación cercana", () => {
     expect(visible(origen, { 1: ahora }, { 2: new Date(ahora + 1).toISOString() })).toBe(3)
   })
 
-  it("reintenta un pedido fallido a los 15 s aunque no haya movimiento", () => {
+  it("S19: comparte el intervalo de 15 s y solo el reintento omite el movimiento", () => {
     const intento = { origen, instante: ahora, reintentar: true }
-    expect(demoraAutomatica(intento, origen, ahora + 14_999)).toBe(1)
-    expect(demoraAutomatica(intento, origen, ahora + 15_000)).toBe(0)
-    expect(demoraAutomatica({ ...intento, reintentar: false }, origen, ahora + 15_000)).toBeNull()
-    expect(demoraAutomatica({ ...intento, reintentar: false }, { ...origen, ...alNorte(41) }, ahora + 1)).toBe(14_999)
+    const demoraCompartida = vi.spyOn(reglasVerificar, "demoraConsultaVerificar")
+    try {
+      expect(demoraAutomatica(intento, origen, ahora + 14_999)).toBe(1)
+      expect(demoraAutomatica(intento, origen, ahora + 15_000)).toBe(0)
+      expect(demoraAutomatica({ ...intento, reintentar: false }, origen, ahora + 15_000)).toBeNull()
+      expect(demoraAutomatica({ ...intento, reintentar: false }, { ...origen, ...alNorte(41) }, ahora + 1)).toBe(14_999)
+      expect(demoraCompartida).toHaveBeenCalledTimes(4)
+    } finally {
+      demoraCompartida.mockRestore()
+    }
+  })
+
+  it("S21: aumenta la espera de fallos consecutivos, la limita a cuatro minutos y la reinicia al recuperar", () => {
+    for (const [indice, segundos] of [15, 30, 60, 120, 240, 240, 240].entries()) {
+      const intentoFallido = { origen, instante: ahora, reintentar: true, fallosConsecutivos: indice + 1 }
+      expect(demoraAutomatica(intentoFallido, origen, ahora)).toBe(segundos * 1000)
+    }
+    let intento: IntentoVerificar = { origen, instante: ahora, reintentar: false, fallosConsecutivos: 0 }
+    /** Registra el resultado de la tanda y devuelve la demora desde el inicio. */
+    const registrar = (fallo: boolean, faltan = false) => {
+      intento = registrarResultadoAutomatico(intento, { fallo, faltan, manual: false })
+      return demoraAutomatica(intento, origen, ahora)
+    }
+    expect([15, 30, 60, 120, 240, 240, 240].map(() => registrar(true))).toEqual(
+      [15_000, 30_000, 60_000, 120_000, 240_000, 240_000, 240_000],
+    )
+    expect(demoraAutomatica(intento, origen, ahora + 240_000)).toBe(0)
+    expect(registrar(false, true)).toBe(15_000)
+    expect(registrar(false)).toBeNull()
+    expect(registrar(true)).toBe(15_000)
   })
 
   it("acota a los tres más cercanos de todo el radio y saltea solo al que no pudo comprobar", async () => {

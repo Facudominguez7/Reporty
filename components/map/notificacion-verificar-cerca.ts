@@ -6,6 +6,7 @@ import {
 
 const ultimasEnMemoria = new Map<number, number>()
 const notificacionesEnCurso = new Set<number>()
+const entregadasEnSesion = new Set<number>()
 
 /** Accede al almacenamiento sin romper el mapa si el navegador lo bloquea. */
 export function almacenLocalVerificar() {
@@ -48,11 +49,13 @@ export async function mostrarNotificacionVerificar(
     const ultimaEnMemoria = ultimasEnMemoria.get(reporte.id)
     const marca = ultima === undefined ? ultimaEnMemoria : Math.max(ultima, ultimaEnMemoria ?? ultima)
     const mensaje = prepararNotificacionVerificar(reporte, Notification.permission, marca, ahora)
-    if (!mensaje || notificacionesEnCurso.has(reporte.id)) return
+    if (!mensaje || notificacionesEnCurso.has(reporte.id) || entregadasEnSesion.has(reporte.id)) return
 
     notificacionesEnCurso.add(reporte.id)
     try {
       await registro.showNotification(mensaje.titulo, mensaje.opciones)
+      // La entrega ya ocurrió: ni el aborto posterior ni un fallo de disco la deshacen.
+      entregadasEnSesion.add(reporte.id)
       recordarNotificacionVerificar(reporte.id, Date.now(), almacen)
     } finally {
       notificacionesEnCurso.delete(reporte.id)

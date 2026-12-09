@@ -18,7 +18,7 @@ const BASE_MAXIMA_VELOCIDAD_MS = 2 * BASE_MINIMA_VELOCIDAD_MS
 export type LecturaParaVerificar = UbicacionPrecisa & { instante: number; velocidadMps: number | null }
 
 /**
- * Prioriza la velocidad del GPS. Si falta, estima sobre 15–30 s: incluso dos errores
+ * Prioriza la velocidad del GPS. Si falta, estima sobre al menos 15 s: incluso dos errores
  * opuestos de 30 m dan como máximo 60 m / 15 s = 14,4 km/h en reposo. No resta la
  * precisión al desplazamiento: a 30 km/h en línea recta son al menos 65 m en 15 s
  * aun con esos mismos errores en contra del movimiento (15,6 km/h estimados).
@@ -28,7 +28,7 @@ export function velocidadDeLectura(actual: LecturaParaVerificar, anterior: Lectu
   if (actual.velocidadMps !== null && Number.isFinite(actual.velocidadMps) && actual.velocidadMps >= 0) return actual.velocidadMps
   if (!anterior || !ubicacionAptaParaVerificar(anterior) || !ubicacionAptaParaVerificar(actual)) return null
   const lapso = actual.instante - anterior.instante
-  if (!(lapso >= BASE_MINIMA_VELOCIDAD_MS && lapso <= BASE_MAXIMA_VELOCIDAD_MS)) return null
+  if (!(lapso >= BASE_MINIMA_VELOCIDAD_MS) || !Number.isFinite(lapso)) return null
   return distanciaEnMetros(anterior, actual) * 1000 / lapso
 }
 
@@ -46,8 +46,9 @@ export function crearEstimadorVelocidadVerificar(): (actual: LecturaParaVerifica
       recientes = []
       return null
     }
-    if (actual.instante < (recientes.at(-1)?.instante ?? actual.instante)) {
-      base = relevo = null
+    let anterior = recientes.at(-1) ?? null
+    if (anterior && actual.instante < anterior.instante) {
+      base = relevo = anterior = null
       recientes = []
     }
     recientes = recientes.filter(({ instante }) => actual.instante > instante && actual.instante - instante <= 5000)
@@ -62,13 +63,15 @@ export function crearEstimadorVelocidadVerificar(): (actual: LecturaParaVerifica
       base = relevo
       relevo = null
     }
+    // Tras un hueco largo, usa el intervalo entre lecturas antes de renovar la base.
+    const referencia = anterior && actual.instante - anterior.instante > BASE_MAXIMA_VELOCIDAD_MS ? anterior : base
+    const larga = velocidadDeLectura(actual, referencia)
     if (!base || actual.instante - base.instante > BASE_MAXIMA_VELOCIDAD_MS) {
       base = actual
       relevo = null
     }
     if (!relevo && actual.instante - base.instante >= BASE_MINIMA_VELOCIDAD_MS) relevo = actual
     const gps = velocidadDeLectura(actual, null)
-    const larga = velocidadDeLectura(actual, base)
     return gps ?? (rapidezReciente > VELOCIDAD_MAXIMA_AVISO_MPS ? Math.max(rapidezReciente, larga ?? 0) : larga)
   }
 }
@@ -87,15 +90,17 @@ export function reporteVisibleParaVerificar(
   return reporte.metros + distanciaEnMetros(puntoConsultado, actual) <= DISTANCIA_AVISO_VERIFICAR_M ? reporte : null
 }
 
-/** Devuelve cuánto esperar para la consulta automática, o null si todavía falta moverse. */
+/** Aplica el intervalo base y, salvo en reintentos, exige movimiento para volver a consultar. */
 export function demoraConsultaVerificar(
   anterior: { origen: PuntoGeografico; instante: number } | null,
   actual: PuntoGeografico,
   ahora: number,
+  reintentar = false,
+  multiplicador = 1,
 ): number | null {
   if (!anterior) return 0
-  if (distanciaEnMetros(anterior.origen, actual) < MOVIMIENTO_MINIMO_CONSULTA_M) return null
-  return Math.max(0, anterior.instante + INTERVALO_MINIMO_CONSULTA_MS - ahora)
+  if (!reintentar && distanciaEnMetros(anterior.origen, actual) < MOVIMIENTO_MINIMO_CONSULTA_M) return null
+  return Math.max(0, anterior.instante + INTERVALO_MINIMO_CONSULTA_MS * multiplicador - ahora)
 }
 
 /** Prepara el contenido de la notificación local de un reporte elegible. */
@@ -157,39 +162,45 @@ export function seleccionarReporteCercano(
   return elegido
 }
 
-/** Escribe las marcas si el almacenamiento lo permite; también admite adaptadores de solo lectura. */
-function persistirMarcas(almacen: Pick<Storage, "getItem"> | undefined, clave: string, marcas: Descartes): void {
+/** Lee la clave y separa las marcas válidas de las vencidas o malformadas. */
+function leerInstantanea(almacen: Pick<Storage, "getItem"> | undefined, clave: string, ahora: number) {
+  const dato = almacen?.getItem(clave)
+  let guardado: unknown
+  try { guardado = JSON.parse(dato ?? "{}") } catch { guardado = null }
+  const entradas = guardado && typeof guardado === "object" && !Array.isArray(guardado) ? Object.entries(guardado) : []
+  const vigentes = entradas.filter(([id, fecha]) =>
+    /^[1-9]\d*$/.test(id) && typeof fecha === "number" && Number.isFinite(fecha) && ahora - fecha < DESCARTE_AVISO_MS,
+  )
+  return { marcas: Object.fromEntries<number>(vigentes), hayQuePurgar: vigentes.length < entradas.length }
+}
+
+/** Relee y modifica la clave en el mismo bloque síncrono, sin escribir si falla la lectura. */
+function actualizarMarcas(almacen: Pick<Storage, "getItem"> | undefined, clave: string, ahora: number, id?: number): Descartes {
+  const nuevas = id === undefined ? {} : { [id]: ahora }
+  let marcas = nuevas
   try {
-    if (almacen && "setItem" in almacen && typeof almacen.setItem === "function") {
+    const lectura = leerInstantanea(almacen, clave, ahora)
+    marcas = lectura.marcas
+    if (id !== undefined) marcas[id] = Math.max(ahora, marcas[id] ?? ahora)
+    if ((id !== undefined || lectura.hayQuePurgar) && almacen && "setItem" in almacen && typeof almacen.setItem === "function") {
       almacen.setItem(clave, JSON.stringify(marcas))
     }
   } catch {
-    // Aun si falla la escritura, se pueden usar las marcas vigentes en memoria.
+    // Si el almacenamiento está bloqueado, devuelve las marcas que se pudieron recuperar.
   }
+  return marcas
 }
 
-/** Lee marcas vigentes y purga las demás, salvo cuando la escritura siguiente ya las reemplaza. */
-function leerMarcas(almacen: Pick<Storage, "getItem"> | undefined, clave: string, ahora: number, depurar = true): Descartes {
+/** Solo intenta purgar al detectar vencimientos; nunca persiste la primera lectura. */
+function leerMarcas(almacen: Pick<Storage, "getItem"> | undefined, clave: string, ahora: number): Descartes {
   try {
-    const guardado: unknown = JSON.parse(almacen?.getItem(clave) ?? "{}")
-    if (!guardado || typeof guardado !== "object" || Array.isArray(guardado)) return {}
-    const entradas = Object.entries(guardado)
-    const vigentes = entradas.filter(([id, fecha]) =>
-      /^[1-9]\d*$/.test(id) && typeof fecha === "number" && fecha <= ahora && ahora - fecha < DESCARTE_AVISO_MS,
-    )
-    const marcas = Object.fromEntries(vigentes)
-    if (depurar && vigentes.length < entradas.length) persistirMarcas(almacen, clave, marcas)
-    return marcas
+    const lectura = leerInstantanea(almacen, clave, ahora)
+    return lectura.hayQuePurgar && almacen && "setItem" in almacen && typeof almacen.setItem === "function"
+      ? actualizarMarcas(almacen, clave, ahora)
+      : lectura.marcas
   } catch {
     return {}
   }
-}
-
-/** Persiste únicamente IDs y fechas, sin alterar las marcas de otros tipos de aviso. */
-function guardarMarca(almacen: Pick<Storage, "getItem" | "setItem"> | undefined, clave: string, id: number, ahora: number): Descartes {
-  const marcas = { ...leerMarcas(almacen, clave, ahora, false), [id]: ahora }
-  persistirMarcas(almacen, clave, marcas)
-  return marcas
 }
 
 /** Lee los descartes vigentes del aviso en el mapa y purga los vencidos. */
@@ -199,7 +210,7 @@ export function leerDescartesVerificar(almacen: Pick<Storage, "getItem"> | undef
 
 /** Guarda un descarte del aviso en el mapa. */
 export function guardarDescarteVerificar(almacen: Pick<Storage, "getItem" | "setItem"> | undefined, id: number, ahora: number): Descartes {
-  return guardarMarca(almacen, CLAVE_DESCARTES, id, ahora)
+  return actualizarMarcas(almacen, CLAVE_DESCARTES, ahora, id)
 }
 
 /** Lee las notificaciones vigentes y purga las vencidas sin ocultar el aviso en el mapa. */
@@ -209,5 +220,5 @@ export function leerNotificacionesVerificar(almacen: Pick<Storage, "getItem"> | 
 
 /** Guarda una notificación sin registrar un descarte del aviso en el mapa. */
 export function guardarNotificacionVerificar(almacen: Pick<Storage, "getItem" | "setItem"> | undefined, id: number, ahora: number): Descartes {
-  return guardarMarca(almacen, CLAVE_NOTIFICACIONES, id, ahora)
+  return actualizarMarcas(almacen, CLAVE_NOTIFICACIONES, ahora, id)
 }

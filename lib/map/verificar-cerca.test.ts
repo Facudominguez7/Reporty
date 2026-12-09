@@ -93,6 +93,30 @@ describe("descartes del dispositivo", () => {
     }
   })
 
+  it("S18: purga la lectura vieja sin pisar un descarte nuevo de otra pestaña", () => {
+    const clave = "reporty:verificar-cerca-descartes"
+    let dato = JSON.stringify({ 3: ahora - DESCARTE_AVISO_MS })
+    const pestanaB = {
+      getItem: () => dato,
+      setItem: (_clave: string, valor: string) => { dato = valor },
+    }
+    const pestanaA = {
+      ...pestanaB,
+      getItem: vi.fn(pestanaB.getItem).mockImplementationOnce(() => {
+        const instantanea = dato
+        // El reloj de B todavía no considera vencida la marca anterior.
+        guardarDescarteVerificar(pestanaB, 7, ahora - 1)
+        return instantanea
+      }),
+      setItem: vi.fn(pestanaB.setItem),
+    }
+
+    expect(leerDescartesVerificar(pestanaA, ahora)).toEqual({ 7: ahora - 1 })
+    expect(pestanaB.getItem()).toBe(JSON.stringify({ 7: ahora - 1 }))
+    expect(pestanaA.setItem).toHaveBeenCalledExactlyOnceWith(clave, JSON.stringify({ 7: ahora - 1 }))
+    expect(pestanaA.getItem).toHaveBeenCalledTimes(2)
+  })
+
   it("tolera almacenamiento ausente, roto o bloqueado", () => {
     expect(leerDescartesVerificar(undefined, ahora)).toEqual({})
     expect(leerDescartesVerificar({ getItem: () => "{" }, ahora)).toEqual({})

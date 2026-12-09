@@ -51,9 +51,23 @@ it("no confunde el jitter con conducción tras obtener una base suficiente, pero
     if (segundos < 15) expect(rapidezEnMarcha).toBeNull()
     else expect(rapidezEnMarcha).toBeGreaterThan(15 / 3.6)
   }
-  expect(estimarEnMarcha({ ...inicial, instante: ahora + 90_000 })).toBeNull()
   estimarEnReposo(null)
   expect(estimarEnReposo({ ...inicial, instante: ahora + 36_000 })).toBeNull()
+})
+
+it("S20: estima reposo y conducción cuando pasan más de 30 s entre lecturas", () => {
+  const candidato = { ...reporte, metros: 15 }
+  for (const rapidez of [0, 30 / 3.6]) {
+    const estimar = crearEstimadorVelocidadVerificar()
+    expect(estimar(lectura)).toBeNull()
+    const segunda = { ...lectura, lat: lectura.lat + rapidez * 45 / 111_195, instante: ahora + 45_000 }
+    const velocidadMps = estimar(segunda)
+    expect(velocidadMps).not.toBeNull()
+    expect(velocidadMps).toBeCloseTo(rapidez)
+    const visible = reporteVisibleParaVerificar(candidato, segunda, { ...segunda, velocidadMps })
+    expect(visible).toBe(rapidez === 0 ? candidato : null)
+    expect(Boolean(prepararNotificacionVerificar(visible, "granted", undefined, segunda.instante))).toBe(rapidez === 0)
+  }
 })
 
 it.each([false, true])("suprime la conducción reciente sin velocidad GPS (aceleración gradual: %s)", (gradual) => {

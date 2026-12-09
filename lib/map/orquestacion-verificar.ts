@@ -16,7 +16,7 @@ export type AvisoVerificar = {
   estado: EstadoSigueIgual
 }
 export type LoteVerificar = { candidatos: readonly ElementoCercano[]; estados: Estados }
-export type IntentoVerificar = { origen: UbicacionPrecisa; instante: number; reintentar: boolean }
+export type IntentoVerificar = { origen: UbicacionPrecisa; instante: number; reintentar: boolean; fallosConsecutivos?: number }
 export type MensajeVerificar = { tipo: "info" | "error"; texto: string }
 
 /** No aplica resultados de pedidos cancelados ni fuera del mapa visible. */
@@ -93,10 +93,23 @@ export function elegirAviso(lote: LoteVerificar | null, lectura: LecturaParaVeri
   return estado ? { reporte, estado: { ...estado, disponibleDesde: null } } : null
 }
 
-/** Ante un fallo exige el mismo intervalo mínimo aunque la persona no se haya movido. */
+/** Cinco fallos alcanzan el tope: 15 s × 2⁴ = 4 minutos. */
+const MAXIMO_FALLOS_PARA_DEMORA = 5
+
+/** Una tanda pendiente usa el intervalo base; solo los fallos automáticos acumulan demora. */
+export function registrarResultadoAutomatico(
+  intento: IntentoVerificar,
+  { fallo, faltan, manual }: { fallo: boolean; faltan: boolean; manual: boolean },
+): IntentoVerificar & { fallosConsecutivos: number } {
+  const anteriores = intento.fallosConsecutivos ?? 0
+  const fallosConsecutivos = fallo ? Math.min(MAXIMO_FALLOS_PARA_DEMORA, anteriores + (manual ? 0 : 1)) : 0
+  return { ...intento, reintentar: fallo || faltan, fallosConsecutivos }
+}
+
+/** Comparte el intervalo base con el flujo normal; los fallos consecutivos amplían la espera. */
 export function demoraAutomatica(intento: IntentoVerificar | null, ubicacion: UbicacionPrecisa, ahora: number) {
-  if (intento?.reintentar) return Math.max(0, intento.instante + 15_000 - ahora)
-  return demoraConsultaVerificar(intento, ubicacion, ahora)
+  const exponente = Math.max(0, Math.min(MAXIMO_FALLOS_PARA_DEMORA, intento?.fallosConsecutivos ?? 0) - 1)
+  return demoraConsultaVerificar(intento, ubicacion, ahora, intento?.reintentar, 2 ** exponente)
 }
 
 /** Sin candidatos no hay fallo; si todos los estados fallaron no se pudo comprobar nada. */

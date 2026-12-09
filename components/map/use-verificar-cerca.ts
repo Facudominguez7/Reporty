@@ -19,7 +19,7 @@ import {
 } from "@/lib/map/verificar-cerca"
 import {
   comprobarReportes, conservarLote, demoraAutomatica, elegirAviso, fallaronTodasLasLecturas,
-  mensajeInicioManual, mensajeResultadoManual, pedidoVigente, reportesAComprobar, resolverLote, unirDescartes,
+  mensajeInicioManual, mensajeResultadoManual, pedidoVigente, registrarResultadoAutomatico, reportesAComprobar, resolverLote, unirDescartes,
   type AvisoVerificar, type IntentoVerificar, type LoteVerificar, type MensajeVerificar,
 } from "@/lib/map/orquestacion-verificar"
 import type { EstadoSigueIgual } from "@/lib/reportes/sigue-igual"
@@ -96,15 +96,18 @@ export function useVerificarCerca(ubicacion: LecturaParaVerificar | null) {
     control.current?.abort()
     const pedido = new AbortController()
     control.current = pedido
-    const intento = { origen, instante: Date.now(), reintentar: false }
+    const intento: IntentoVerificar = {
+      origen, instante: Date.now(), reintentar: false, fallosConsecutivos: ultimoPedido.current?.fallosConsecutivos ?? 0,
+    }
     ultimoPedido.current = intento
 
     /** Evita publicar el resultado de un pedido cancelado o de un mapa oculto. */
     const vigente = () => pedidoVigente(pedido.signal.aborted, permitido.current, document.visibilityState === "visible")
-    /** Despierta el programador aunque no llegue otra lectura de ubicación. */
-    const reintentar = () => {
-      intento.reintentar = true
-      setReintentos((total) => total + 1)
+    /** Registra el resultado y despierta el programador aunque no llegue otra lectura. */
+    const registrarResultado = (fallo: boolean, faltan = false) => {
+      const registrado = registrarResultadoAutomatico(intento, { fallo, faltan, manual })
+      ultimoPedido.current = registrado
+      if (registrado.reintentar) setReintentos((total) => total + 1)
     }
 
     try {
@@ -132,7 +135,7 @@ export function useVerificarCerca(ubicacion: LecturaParaVerificar | null) {
       const faltan = reportesAComprobar(resultados, {
         anteriores: estados, descartes: unirDescartes(persistidos, descartes), verificados, ahora,
       }).length > 0
-      if (faltan || fallaronTodasLasLecturas(estados)) reintentar()
+      registrarResultado(fallaronTodasLasLecturas(estados), faltan)
       if (manual) {
         // Si hay un candidato pero no corresponde avisar por velocidad, no mostramos un mensaje vacío.
         const lectura = apta && { ...apta, velocidadMps: 0 }
@@ -140,7 +143,7 @@ export function useVerificarCerca(ubicacion: LecturaParaVerificar | null) {
       }
     } catch {
       if (vigente()) {
-        reintentar()
+        registrarResultado(true)
         if (manual) mostrarMensaje(mensajeResultadoManual(null, null))
       }
     } finally {

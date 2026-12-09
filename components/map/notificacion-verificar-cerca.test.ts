@@ -1,6 +1,7 @@
 /** Pruebas del envío local desde el navegador. */
 import { afterEach, describe, expect, it, vi } from "vitest"
 
+import { DESCARTE_AVISO_MS } from "@/lib/map/verificar-cerca"
 import { mostrarNotificacionVerificar, recordarNotificacionVerificar } from "./notificacion-verificar-cerca"
 
 const reporte = { tipo: "reporte", id: 7, titulo: "Bache", metros: 25 } as const
@@ -22,7 +23,10 @@ function simularNavegador(permiso: NotificationPermission) {
   return { almacen, listo, mostrar, pedirPermiso }
 }
 
-afterEach(() => vi.unstubAllGlobals())
+afterEach(() => {
+  vi.useRealTimers()
+  vi.unstubAllGlobals()
+})
 
 describe("mostrarNotificacionVerificar", () => {
   it("usa el registro listo y no repite el aviso para el mismo reporte", async () => {
@@ -83,6 +87,29 @@ describe("mostrarNotificacionVerificar", () => {
     expect(mostrar).toHaveBeenCalledTimes(2)
     expect(almacen.setItem).toHaveBeenCalledOnce()
     expect(JSON.parse(almacen.getItem(clave)!)).toEqual({ 8: expect.any(Number) })
+  })
+
+  it("S22: conserva la entrega en la misma sesión si la página se oculta y falla la escritura", async () => {
+    vi.useFakeTimers()
+    const { almacen, mostrar } = simularNavegador("granted")
+    const candidato = { ...reporte, id: 13 }
+    const control = new AbortController()
+    almacen.setItem.mockImplementation(() => { throw new Error("Almacenamiento bloqueado") })
+    mostrar.mockImplementationOnce(async () => {
+      vi.stubGlobal("document", { visibilityState: "hidden" })
+      control.abort()
+    })
+
+    await expect(mostrarNotificacionVerificar(candidato, control.signal, almacen)).resolves.toBeUndefined()
+    expect(almacen.setItem).toHaveBeenCalledOnce()
+    expect(almacen.getItem("reporty:verificar-cerca-notificaciones")).toBeNull()
+
+    vi.stubGlobal("document", { visibilityState: "visible" })
+    await mostrarNotificacionVerificar(candidato, new AbortController().signal, almacen)
+    vi.setSystemTime(Date.now() + DESCARTE_AVISO_MS)
+    await mostrarNotificacionVerificar(candidato, new AbortController().signal, almacen)
+    expect(mostrar).toHaveBeenCalledOnce()
+    expect(almacen.setItem).toHaveBeenCalledOnce()
   })
 
   it("conserva la marca guardada al conceder permiso sin mostrar otra notificación", async () => {
