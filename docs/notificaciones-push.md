@@ -34,8 +34,10 @@ Mientras Reporty está abierto y el mapa está visible, el aviso de un reporte c
 mostrar una notificación del dispositivo si ya diste permiso. Si todavía no decidiste y el
 navegador puede notificar, el aviso ofrece «Avisarme cuando pase cerca de otro». El diálogo se
 abre solo al tocar ese botón. Si aceptás, ese reporte no vuelve a notificar y, cuando las push
-están disponibles para tu cuenta, también se suscribe el dispositivo. La invitación general
-queda silenciada por 14 días en ese navegador.
+están disponibles para tu cuenta, también se suscribe el dispositivo. Si no se puede completar
+la suscripción, vas a ver un aviso: los avisos cercanos siguen activos solo con Reporty abierto
+y la invitación general se puede volver a ofrecer. El plazo de 14 días empieza después de
+confirmar la suscripción o cuando no se concede el permiso.
 
 Al tocar la notificación, se abre la confirmación rápida del reporte. El aviso respeta las 24 h
 del descarte y los 7 días después de verificar; no se repite en cada lectura de GPS. Este aviso

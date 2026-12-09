@@ -3,6 +3,7 @@
 /** Aviso no modal de verificación cercana, sin pedido de ubicación propio. */
 import { useState } from "react"
 import { Bell, X } from "lucide-react"
+import { toast } from "sonner"
 
 import { recordarDescarteInvitacionPush } from "@/components/push/invitacion-push"
 import { activarPushEnEsteDispositivo } from "@/lib/push/cliente"
@@ -36,13 +37,21 @@ export function AvisoVerificarCerca({
   const activarAvisos = async () => {
     if (!optIn || pedido !== "disponible" || !permisoPendienteParaVerificar()) return
     setPedido("pendiente")
-    recordarDescarteInvitacionPush()
     try {
-      await activarPushEnEsteDispositivo(optIn.clavePublica, {
+      let concedido = false
+      const suscripcion = await activarPushEnEsteDispositivo(optIn.clavePublica, {
         registro: optIn.registro,
-        /** Cuenta el aviso en pantalla como ya entregado en este dispositivo. */
-        alConceder: () => recordarNotificacionVerificar(reporte.id, Date.now(), almacenLocalVerificar()),
+        /** Cuenta el aviso en pantalla como entregado, aun si después falla la suscripción. */
+        alConceder: () => {
+          concedido = true
+          recordarNotificacionVerificar(reporte.id, Date.now(), almacenLocalVerificar())
+        },
       })
+      if (suscripcion === "activada" || suscripcion === "denegada") {
+        recordarDescarteInvitacionPush()
+      } else if (concedido) {
+        toast.info("Solo quedaron activos los avisos cercanos con Reporty abierto.")
+      }
     } finally {
       setPedido(permisoPendienteParaVerificar() ? "disponible" : "decidido")
     }

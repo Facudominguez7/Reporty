@@ -68,7 +68,8 @@ export async function leerSuscripcionPush(): Promise<PushSubscription | null> {
  *
  * @param clavePublica - Clave pública VAPID, o `null` para avisos solo locales.
  * @param preparado - Registro ya listo para pedir permiso sin esperar nada después del clic.
- * @returns Cómo terminó el intento.
+ * @returns Cómo terminó el intento. Con un registro preparado, «activada» confirma que se
+ * guardó la suscripción; el permiso concedido se informa por separado con `alConceder`.
  */
 export async function activarPushEnEsteDispositivo(
   clavePublica: string | null,
@@ -82,13 +83,17 @@ export async function activarPushEnEsteDispositivo(
     if (permiso !== "granted") return "denegada"
 
     preparado?.alConceder()
-    if (!clavePublica || !pushManager) return "activada"
+    if (!clavePublica || !pushManager) return preparado ? "no-soportado" : "activada"
 
     const suscripcion = await pushManager.subscribe({
       userVisibleOnly: true,
       applicationServerKey: base64UrlABytes(clavePublica),
     })
-    const resultado = await guardarSuscripcionPushAction(suscripcion.toJSON())
+    const resultado = await guardarSuscripcionPushAction(suscripcion.toJSON()).catch(async (error: unknown) => {
+      // En el mapa, una suscripción sin confirmar no debe tapar la invitación general.
+      if (preparado) await suscripcion.unsubscribe().catch(() => false)
+      throw error
+    })
     if (!resultado.success) {
       await suscripcion.unsubscribe().catch(() => false)
       return "error"

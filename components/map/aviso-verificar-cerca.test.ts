@@ -3,6 +3,8 @@ import { Children, createElement, type ComponentProps } from "react"
 import { renderToStaticMarkup } from "react-dom/server"
 import { afterEach, describe, expect, it, vi } from "vitest"
 
+import { toast } from "sonner"
+import { guardarSuscripcionPushAction } from "@/app/cuenta/push-actions"
 import { CLAVE_INVITACION_PUSH_DESCARTADA, debeOfrecerPush, descarteVigente } from "@/components/push/invitacion-push"
 import { activarPushEnEsteDispositivo } from "@/lib/push/cliente"
 import { AvisoVerificarCerca } from "./aviso-verificar-cerca"
@@ -10,6 +12,9 @@ import { mostrarNotificacionVerificar } from "./notificacion-verificar-cerca"
 
 const textoOptIn = "Avisarme cuando pase cerca de otro"
 const botones = vi.hoisted(() => new Map<string, () => unknown>())
+const textoSoloLocal = "Solo quedaron activos los avisos cercanos con Reporty abierto."
+
+vi.mock("sonner", () => ({ toast: { info: vi.fn() } }))
 
 vi.mock("@/app/cuenta/push-actions", () => ({
   guardarSuscripcionPushAction: vi.fn(async () => ({ success: true })),
@@ -36,6 +41,7 @@ vi.mock("@/components/ui/button", async (importar) => {
 afterEach(() => {
   botones.clear()
   vi.clearAllMocks()
+  vi.restoreAllMocks()
   vi.unstubAllGlobals()
 })
 
@@ -53,14 +59,17 @@ function navegador(permiso: NotificationPermission, alPedir = permiso) {
       return alPedir
     }),
   }
-  const suscribir = vi.fn(async () => ({ toJSON: () => ({ endpoint: "https://example.com/push" }) }))
+  const desuscribir = vi.fn(async () => { vigente = null; return true })
+  const suscripcion = { toJSON: () => ({ endpoint: "https://example.com/push" }), unsubscribe: desuscribir }
+  let vigente: typeof suscripcion | null = null
+  const suscribir = vi.fn(async () => { vigente = suscripcion; return suscripcion })
   const mostrar = vi.fn(async () => {})
-  const registro = { showNotification: mostrar, pushManager: { subscribe: suscribir } } as unknown as ServiceWorkerRegistration
+  const registro = { showNotification: mostrar, pushManager: { subscribe: suscribir, getSubscription: async () => vigente } } as unknown as ServiceWorkerRegistration
   vi.stubGlobal("Notification", notificacion)
   vi.stubGlobal("navigator", { serviceWorker: { ready: Promise.resolve(registro) } })
   vi.stubGlobal("window", { localStorage })
   vi.stubGlobal("document", { visibilityState: "visible" })
-  return { notificacion, localStorage, mostrar, suscribir, optIn: { registro, clavePublica: "AQID" as string | null } }
+  return { notificacion, localStorage, mostrar, suscribir, desuscribir, optIn: { registro, clavePublica: "AQID" as string | null } }
 }
 
 vi.mock("@/app/reportes/[id]/sigue-igual-actions", () => ({
@@ -73,8 +82,8 @@ describe("AvisoVerificarCerca", () => {
   const estado = { vecinos: 0, reparados: 0, opinion: null, disponibleDesde: null, deshacible: false, fotoEnVerificacion: false } as const
 
   /** Renderiza el aviso con el registro que el mapa preparó antes de habilitar el botón. */
-  function renderizar(optIn: ReturnType<typeof navegador>["optIn"] | null) {
-    const props = { reporte, estado: { ...estado, participacion: "si" as const }, onCerrar: vi.fn(), onVerificado: vi.fn(), optIn }
+  function renderizar(optIn: ReturnType<typeof navegador>["optIn"] | null, candidato = { ...reporte, id: reporte.id as number }) {
+    const props = { reporte: candidato, estado: { ...estado, participacion: "si" as const }, onCerrar: vi.fn(), onVerificado: vi.fn(), optIn }
     return renderToStaticMarkup(createElement(AvisoVerificarCerca, props))
   }
 
@@ -101,11 +110,13 @@ describe("AvisoVerificarCerca", () => {
       const intento = tocar?.()
       expect(activarPushEnEsteDispositivo).toHaveBeenCalledOnce()
       expect(notificacion.requestPermission).toHaveBeenCalledOnce()
+      expect(localStorage.getItem(CLAVE_INVITACION_PUSH_DESCARTADA)).toBeNull()
       await intento
       expect(renderizar(optIn).includes(textoOptIn)).toBe(decision === "default")
       expect(suscribir).toHaveBeenCalledTimes(decision === "granted" ? 1 : 0)
       const descartada = descarteVigente(localStorage.getItem(CLAVE_INVITACION_PUSH_DESCARTADA), Date.now())
       expect(descartada).toBe(true)
+      expect(toast.info).not.toHaveBeenCalled()
       expect(debeOfrecerPush({ disponible: true, soportado: true, suscripto: false, permiso: "granted", descartada })).toBe(false)
       expect(mostrar).not.toHaveBeenCalled()
       if (decision === "granted") {
@@ -120,12 +131,54 @@ describe("AvisoVerificarCerca", () => {
     },
   )
 
-  it("permite los avisos locales cuando no hay suscripción push disponible para la cuenta", async () => {
-    const { notificacion, optIn, suscribir } = navegador("default", "granted")
-    expect(renderizar({ ...optIn, clavePublica: null })).toContain(textoOptIn)
-    await botones.get(textoOptIn)?.()
-    expect(notificacion.requestPermission).toHaveBeenCalledOnce()
-    expect(suscribir).not.toHaveBeenCalled()
+  it.each(["sin clave", "falló la suscripción", "el servidor rechazó", "el servidor no respondió"] as const)(
+    "activa solo los avisos locales y permite reofrecer push (%s)",
+    async (caso) => {
+      const { notificacion, localStorage, mostrar, optIn, suscribir, desuscribir } = navegador("default", "granted")
+      const fallo = new Error("Sin conexión")
+      const consola = vi.spyOn(console, "error").mockImplementation(() => {})
+      if (caso === "falló la suscripción") suscribir.mockRejectedValueOnce(fallo)
+      const rechazo = caso === "el servidor rechazó"
+      const sinRespuesta = caso === "el servidor no respondió"
+      if (rechazo) vi.mocked(guardarSuscripcionPushAction).mockResolvedValueOnce({ success: false, error: "No se pudo guardar" })
+      if (sinRespuesta) vi.mocked(guardarSuscripcionPushAction).mockRejectedValueOnce(fallo)
+      const opciones = caso === "sin clave" ? { ...optIn, clavePublica: null } : optIn
+      const cercano = { ...reporte, id: 70 + ["sin clave", "falló la suscripción", "el servidor rechazó", "el servidor no respondió"].indexOf(caso) }
+      expect(renderizar(opciones, cercano)).toContain(textoOptIn)
+      await botones.get(textoOptIn)?.()
+      expect(notificacion.requestPermission).toHaveBeenCalledOnce()
+      expect(renderizar(opciones)).not.toContain(textoOptIn)
+      expect(suscribir).toHaveBeenCalledTimes(caso === "sin clave" ? 0 : 1)
+      expect(guardarSuscripcionPushAction).toHaveBeenCalledTimes(rechazo || sinRespuesta ? 1 : 0)
+      const descartada = descarteVigente(localStorage.getItem(CLAVE_INVITACION_PUSH_DESCARTADA), Date.now())
+      const suscripto = Boolean(await optIn.registro.pushManager.getSubscription())
+      expect(debeOfrecerPush({ disponible: true, soportado: true, suscripto, permiso: notificacion.permission, descartada })).toBe(true)
+      expect(desuscribir).toHaveBeenCalledTimes(rechazo || sinRespuesta ? 1 : 0)
+      expect(toast.info).toHaveBeenCalledExactlyOnceWith(textoSoloLocal)
+      if (sinRespuesta || caso === "falló la suscripción") {
+        expect(consola).toHaveBeenCalledExactlyOnceWith("No pudimos activar las notificaciones push:", fallo)
+      } else expect(consola).not.toHaveBeenCalled()
+
+      const senal = new AbortController().signal
+      await mostrarNotificacionVerificar(cercano, senal, localStorage)
+      expect(mostrar).not.toHaveBeenCalled()
+      const siguiente = { ...cercano, id: cercano.id + 10 }
+      await mostrarNotificacionVerificar(siguiente, senal, localStorage)
+      expect(mostrar).toHaveBeenCalledExactlyOnceWith(expect.any(String), expect.objectContaining({ tag: `verificar-cerca-${siguiente.id}` }))
+    },
+  )
+
+  it("espera a que el servidor guarde la suscripción para empezar el plazo", async () => {
+    const { localStorage, optIn } = navegador("default", "granted")
+    const guardado = Promise.withResolvers<{ success: true }>()
+    vi.mocked(guardarSuscripcionPushAction).mockReturnValueOnce(guardado.promise)
+    expect(renderizar(optIn)).toContain(textoOptIn)
+    const intento = botones.get(textoOptIn)?.()
+    await vi.waitFor(() => expect(guardarSuscripcionPushAction).toHaveBeenCalledOnce())
+    expect(localStorage.getItem(CLAVE_INVITACION_PUSH_DESCARTADA)).toBeNull()
+    guardado.resolve({ success: true })
+    await intento
+    expect(descarteVigente(localStorage.getItem(CLAVE_INVITACION_PUSH_DESCARTADA), Date.now())).toBe(true)
   })
 
   it("muestra el reporte, ambos accesos rápidos, el cierre y la recomendación", () => {
