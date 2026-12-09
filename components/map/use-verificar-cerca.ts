@@ -14,32 +14,43 @@ import {
 import type { UbicacionPrecisa } from "@/lib/geolocalizacion/ubicacion-precisa"
 import { leerEstadoPermiso, pedirCercanos } from "@/lib/map/ubicacion-al-abrir"
 import {
-  demoraConsultaVerificar, guardarDescarteVerificar, leerDescartesVerificar,
-  RADIO_CONSULTA, reportesEnDistanciaDeVerificar, reporteVisibleParaVerificar,
-  seleccionarReporteCercano, ubicacionAptaParaVerificar, type LecturaParaVerificar,
+  guardarDescarteVerificar, leerDescartesVerificar, RADIO_CONSULTA,
+  ubicacionAptaParaVerificar, type LecturaParaVerificar,
 } from "@/lib/map/verificar-cerca"
+import {
+  comprobarReportes, conservarLote, demoraAutomatica, elegirAviso, fallaronTodasLasLecturas,
+  mensajeInicioManual, mensajeResultadoManual, pedidoVigente, resolverLote, unirDescartes,
+  type AvisoVerificar, type IntentoVerificar, type LoteVerificar, type MensajeVerificar,
+} from "@/lib/map/orquestacion-verificar"
 import type { EstadoSigueIgual } from "@/lib/reportes/sigue-igual"
 import { leerEstadoSigueIgual } from "@/lib/reportes/sigue-igual-cliente"
 
-type Aviso = {
-  reporte: NonNullable<ReturnType<typeof seleccionarReporteCercano>>
-  estado: EstadoSigueIgual
-  origen: UbicacionPrecisa
+/** Muestra únicamente el mensaje decidido por la orquestación. */
+function mostrarMensaje(mensaje: MensajeVerificar | null) {
+  if (mensaje) toast[mensaje.tipo](mensaje.texto)
 }
 
 /** Coordina la verificación y prepara el opt-in sin pedir permiso durante la visita al mapa. */
 export function useVerificarCerca(ubicacion: LecturaParaVerificar | null) {
   const [habilitado, setHabilitado] = useState(false)
   const [operador, setOperador] = useState(false)
-  const [aviso, setAviso] = useState<Aviso | null>(null)
+  const [lote, setLote] = useState<LoteVerificar | null>(null)
   const [optIn, setOptIn] = useState<OptInVerificar | null>(null)
   const control = useRef<AbortController | null>(null)
   const permitido = useRef(false)
-  const ultimoPedido = useRef<{ origen: UbicacionPrecisa; instante: number } | null>(null)
-  const descartes = useRef<Record<number, number>>({})
-  const verificados = useRef<Record<number, string | null>>({})
+  const ultimoPedido = useRef<IntentoVerificar | null>(null)
+  const [reintentos, setReintentos] = useState(0)
+  const [guardados, setGuardados] = useState<Record<number, number>>({})
+  const [descartes, setDescartes] = useState<Record<number, number>>({})
+  const [verificados, setVerificados] = useState<Partial<Record<number, string | null>>>({})
+  const [instante, setInstante] = useState(0)
   const apta = ubicacionAptaParaVerificar(ubicacion) ? ubicacion : null
   const activa = habilitado && !operador
+  const actual = useRef({ apta, descartes, verificados })
+
+  useEffect(() => {
+    actual.current = { apta, descartes, verificados }
+  }, [apta, descartes, verificados])
 
   useEffect(() => {
     let vigente = true
@@ -50,8 +61,14 @@ export function useVerificarCerca(ubicacion: LecturaParaVerificar | null) {
     const actualizar = () => {
       const permitir = leido && document.visibilityState === "visible" && (!permiso || permiso.state === "granted")
       permitido.current = permitir
-      if (!permitir) control.current?.abort()
-      if (permiso && permiso.state !== "granted") setAviso(null)
+      if (!permitir) {
+        const revocado = permiso && permiso.state !== "granted"
+        if ((control.current || revocado) && ultimoPedido.current) ultimoPedido.current.reintentar = true
+        control.current?.abort()
+        control.current = null
+        const estadoPermiso = permiso?.state
+        setLote((anterior) => conservarLote(anterior, estadoPermiso))
+      }
       setHabilitado(permitir)
     }
 
@@ -79,43 +96,47 @@ export function useVerificarCerca(ubicacion: LecturaParaVerificar | null) {
     control.current?.abort()
     const pedido = new AbortController()
     control.current = pedido
-    ultimoPedido.current = { origen, instante: Date.now() }
+    const intento = { origen, instante: Date.now(), reintentar: false }
+    ultimoPedido.current = intento
 
     /** Evita publicar el resultado de un pedido cancelado o de un mapa oculto. */
-    const vigente = () => !pedido.signal.aborted && permitido.current && document.visibilityState === "visible"
+    const vigente = () => pedidoVigente(pedido.signal.aborted, permitido.current, document.visibilityState === "visible")
+    /** Despierta el programador aunque no llegue otra lectura de ubicación. */
+    const reintentar = () => {
+      intento.reintentar = true
+      setReintentos((total) => total + 1)
+    }
 
     try {
       const resultados = await pedirCercanos({ lat: origen.lat, lon: origen.lon, radio: RADIO_CONSULTA, solo: "para-verificar" }, pedido.signal)
       if (!vigente()) return
-      const cercanos = reportesEnDistanciaDeVerificar(resultados)
-      const estados = await Promise.all(cercanos.map(({ id }) => leerEstadoSigueIgual(id)))
+      const estados = await comprobarReportes(resultados, leerEstadoSigueIgual)
       if (!vigente()) return
-      if (estados.some((estado) => estado?.participacion === "no")) {
+      const resultado = resolverLote(resultados, estados)
+      setLote(resultado.lote)
+      if (resultado.operador) {
         permitido.current = false
         setOperador(true)
-        setAviso(null)
         return
       }
-      const porId = Object.fromEntries(cercanos.map(({ id }, indice) => [id, estados[indice]]))
-      const disponibilidad = Object.fromEntries(cercanos.flatMap(({ id }) => {
-        const estado = porId[id]
-        return estado ? [[id, verificados.current[id] ?? estado.disponibleDesde]] : []
-      }))
+      if (fallaronTodasLasLecturas(estados)) reintentar()
       const ahora = Date.now()
-      const reporte = seleccionarReporteCercano(origen, cercanos, disponibilidad, {
-        ...leerDescartesVerificar(almacenLocalVerificar(), ahora), ...descartes.current,
-      }, ahora)
-      const estado = reporte ? porId[reporte.id] : null
-      setAviso(reporte && estado ? { reporte, estado: { ...estado, disponibleDesde: null }, origen } : null)
-      if (manual && !reporte) {
-        if (estados.some((estado) => !estado)) toast.error("No pudimos comprobar todos los reportes cercanos. Probá de nuevo.")
-        else toast.info("No hay reportes pendientes para verificar cerca tuyo.")
+      const persistidos = leerDescartesVerificar(almacenLocalVerificar(), ahora)
+      setGuardados(persistidos)
+      setInstante(ahora)
+      if (manual) {
+        const { apta, descartes, verificados } = actual.current
+        // Si hay un candidato pero no corresponde avisar por velocidad, no mostramos un mensaje vacío.
+        const lectura = apta && { ...apta, velocidadMps: 0 }
+        mostrarMensaje(mensajeResultadoManual(elegirAviso(resultado.lote, lectura, persistidos, descartes, verificados, ahora), estados))
       }
     } catch {
       if (vigente()) {
-        setAviso(null)
-        if (manual) toast.error("No pudimos buscar reportes cerca tuyo. Probá de nuevo.")
+        reintentar()
+        if (manual) mostrarMensaje(mensajeResultadoManual(null, null))
       }
+    } finally {
+      if (control.current === pedido) control.current = null
     }
   }, [])
 
@@ -123,44 +144,48 @@ export function useVerificarCerca(ubicacion: LecturaParaVerificar | null) {
     if (!activa || !apta) return
     let espera: ReturnType<typeof setTimeout>
 
-    /** Programa un único pedido, sin sondear mientras la persona no se mueva. */
+    /** Programa un único pedido si hubo movimiento o si falló el anterior. */
     const programar = () => {
-      const demora = demoraConsultaVerificar(ultimoPedido.current, apta, Date.now())
+      const demora = demoraAutomatica(ultimoPedido.current, apta, Date.now())
       if (demora === null) return
       espera = setTimeout(() => {
         if (!permitido.current || document.visibilityState !== "visible") return
         // Una consulta manual pudo cambiar el origen o el tiempo de espera.
-        if (demoraConsultaVerificar(ultimoPedido.current, apta, Date.now()) !== 0) return programar()
+        if (demoraAutomatica(ultimoPedido.current, apta, Date.now()) !== 0) return programar()
         void consultar(apta, false)
       }, demora)
     }
 
     programar()
     return () => clearTimeout(espera)
-  }, [activa, apta, consultar])
+  }, [activa, apta, consultar, reintentos])
 
   /** Comprueba la posición actual sin esperar el turno automático ni pedir permiso. */
   const verificarAhora = () => {
     if (operador || document.visibilityState !== "visible") return
-    if (!permitido.current || !ubicacion) return toast.info("Todavía no tenemos tu ubicación en el mapa.")
-    if (!apta) return toast.info("Necesitamos una ubicación más precisa para buscar reportes cerca tuyo.")
-    void consultar(apta, true)
+    const mensaje = mensajeInicioManual(permitido.current, ubicacion)
+    if (mensaje) return mostrarMensaje(mensaje)
+    if (apta) void consultar(apta, true)
   }
 
   /** Recuerda el descarte durante 24 h, también sin acceso a localStorage en esta visita. */
   const cerrar = (id: number) => {
-    descartes.current = { ...descartes.current, ...guardarDescarteVerificar(almacenLocalVerificar(), id, Date.now()) }
-    setAviso((anterior) => anterior?.reporte.id === id ? null : anterior)
+    const ahora = Date.now()
+    const marcas = guardarDescarteVerificar(almacenLocalVerificar(), id, ahora)
+    setDescartes((memoria) => unirDescartes(marcas, memoria))
+    setInstante(ahora)
   }
 
   /** Respeta la próxima fecha devuelta por la acción existente. */
   const alVerificar = (id: number, estado: EstadoSigueIgual) => {
-    verificados.current[id] = estado.disponibleDesde
-    setAviso((anterior) => anterior?.reporte.id === id ? null : anterior)
+    setVerificados((anteriores) => ({ ...anteriores, [id]: estado.disponibleDesde }))
+    setInstante(Date.now())
   }
 
-  const avisoVisible = activa && aviso && reporteVisibleParaVerificar(aviso.reporte, aviso.origen, apta) ? aviso : null
-  const reporteVisible = useRef<Aviso["reporte"] | null>(null)
+  const avisoVisible = activa
+    ? elegirAviso(lote, apta, guardados, descartes, verificados, Math.max(instante, apta?.instante ?? 0))
+    : null
+  const reporteVisible = useRef<AvisoVerificar["reporte"] | null>(null)
   const idVisible = avisoVisible?.reporte.id
   const hayAviso = Boolean(avisoVisible)
 

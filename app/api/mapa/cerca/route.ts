@@ -34,7 +34,7 @@ function error(mensaje: string, status: number) {
 /**
  * Devuelve lo que hay cerca de la persona, ordenado por distancia.
  *
- * @param request - Pedido con `{ lat, lon, radio }` en el cuerpo JSON. Con `solo: "para-verificar"` devuelve únicamente reportes que aceptan «Sigue igual», con su `estadoId`.
+ * @param request - Pedido con `{ lat, lon, radio }` en el cuerpo JSON. Con `solo: "para-verificar"` devuelve únicamente reportes que aceptan «Sigue igual», con su `estadoId` y el punto público si está disponible.
  * @returns `{ cercanos }`, o un error 400 si el punto está fuera de Posadas o el radio fuera de rango.
  */
 export async function POST(request: NextRequest) {
@@ -68,8 +68,11 @@ export async function POST(request: NextRequest) {
     const reportes = data.filter(({ tipo }) => tipo === "reporte")
     const estados = await leerEstadosCercanos(reportes.map(({ id }) => id))
     const cercanos = reportes.flatMap((reporte) => {
-      const estadoId = estados.get(reporte.id)
-      return aceptaSigueIgual(estadoId) ? [{ ...reporte, estadoId }] : []
+      const datos = estados.get(reporte.id)
+      if (!datos || !aceptaSigueIgual(datos.estadoId)) return []
+      const { estadoId, lat, lon } = datos
+      const punto = lat !== null && lon !== null ? { lat, lon } : {}
+      return [{ ...reporte, estadoId, ...punto }]
     })
     return NextResponse.json({ cercanos }, { headers: SIN_CACHE })
   } catch (excepcion) {

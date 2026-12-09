@@ -38,18 +38,23 @@ describe("POST /api/mapa/cerca", () => {
     expect(mocks.leerEstadosCercanos).not.toHaveBeenCalled()
   })
 
-  it("para verificar devuelve el estado de los reportes que todavía aceptan Sigue igual", async () => {
+  it("para verificar devuelve el estado y el punto público de los reportes que todavía aceptan Sigue igual", async () => {
     const tomado = { tipo: "reporte", id: 8, titulo: "Luz rota", metros: 91 }
     const cerrado = { ...tomado, id: 9, metros: 92 }
     mocks.buscarCercanos.mockResolvedValueOnce({ data: [...cercanos, tomado, cerrado], error: null })
-    mocks.leerEstadosCercanos.mockResolvedValueOnce(new Map([[7, 1], [8, 4], [9, 2]]))
+    const punto = { lat: -27.3694, lon: -55.9004 }
+    mocks.leerEstadosCercanos.mockResolvedValueOnce(new Map([
+      [7, { estadoId: 1, ...punto }], [8, { estadoId: 4, ...punto }], [9, { estadoId: 2, ...punto }],
+    ]))
     const respuesta = await pedir({ lat: -27.37, lon: -55.9, radio: 100, solo: "para-verificar" })
 
     expect(mocks.buscarCercanos).toHaveBeenCalledExactlyOnceWith({ lat: -27.37, lon: -55.9, radio: 100, estados: [1, 4] })
     expect(respuesta.status).toBe(200)
     expect(respuesta.headers.get("Cache-Control")).toBe("no-store")
     expect(mocks.leerEstadosCercanos).toHaveBeenCalledExactlyOnceWith([7, 8, 9])
-    expect(await respuesta.json()).toEqual({ cercanos: [{ ...cercanos[0], estadoId: 1 }, { ...tomado, estadoId: 4 }] })
+    expect(await respuesta.json()).toEqual({
+      cercanos: [{ ...cercanos[0], estadoId: 1, ...punto }, { ...tomado, estadoId: 4, ...punto }],
+    })
   })
 
   it("rechaza un modo desconocido sin consultar", async () => {
