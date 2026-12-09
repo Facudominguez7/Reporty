@@ -1,7 +1,7 @@
 /** Pruebas de selección y descarte de avisos cercanos. */
 import { describe, expect, it, vi } from "vitest"
 
-import { DESCARTE_AVISO_MS, guardarDescarteVerificar, leerDescartesVerificar, prepararNotificacionVerificar, seleccionarReporteCercano } from "./verificar-cerca"
+import { DESCARTE_AVISO_MS, guardarDescarteVerificar, guardarNotificacionVerificar, leerDescartesVerificar, leerNotificacionesVerificar, prepararNotificacionVerificar, seleccionarReporteCercano } from "./verificar-cerca"
 
 const ahora = Date.UTC(2026, 11, 8)
 const ubicacion = { lat: -27.37, lon: -55.9, precision: 30 }
@@ -71,6 +71,26 @@ describe("descartes del dispositivo", () => {
     const almacen = { getItem: vi.fn().mockReturnValue(JSON.stringify({ 3: ahora - DESCARTE_AVISO_MS, lat: -27 })), setItem: vi.fn() }
     expect(guardarDescarteVerificar(almacen, 7, ahora)).toEqual({ 7: ahora })
     expect(almacen.setItem).toHaveBeenCalledExactlyOnceWith("reporty:verificar-cerca-descartes", JSON.stringify({ 7: ahora }))
+  })
+
+  it("purga del almacenamiento los descartes y las notificaciones vencidas al leer o escribir", () => {
+    for (const [clave, leer, guardar] of [
+      ["reporty:verificar-cerca-descartes", leerDescartesVerificar, guardarDescarteVerificar],
+      ["reporty:verificar-cerca-notificaciones", leerNotificacionesVerificar, guardarNotificacionVerificar],
+    ] as const) {
+      const vigente = ahora - DESCARTE_AVISO_MS + 1
+      const datos = new Map<string, string>([[clave, JSON.stringify({ 3: ahora - DESCARTE_AVISO_MS, 4: ahora - DESCARTE_AVISO_MS - 1, 5: vigente })]])
+      const almacen = {
+        getItem: (clave: string) => datos.get(clave) ?? null,
+        setItem: vi.fn((clave: string, valor: string) => { datos.set(clave, valor) }),
+      }
+      expect(leer(almacen, ahora)).toEqual({ 5: vigente })
+      expect(almacen.getItem(clave)).toBe(JSON.stringify({ 5: vigente }))
+      leer(almacen, ahora)
+      expect(almacen.setItem).toHaveBeenCalledOnce()
+      expect(guardar(almacen, 7, ahora + 1)).toEqual({ 7: ahora + 1 })
+      expect(almacen.getItem(clave)).toBe(JSON.stringify({ 7: ahora + 1 }))
+    }
   })
 
   it("tolera almacenamiento ausente, roto o bloqueado", () => {

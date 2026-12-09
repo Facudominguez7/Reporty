@@ -5,6 +5,7 @@ import {
 } from "@/lib/map/verificar-cerca"
 
 const ultimasEnMemoria = new Map<number, number>()
+const notificacionesEnCurso = new Set<number>()
 
 /** Accede al almacenamiento sin romper el mapa si el navegador lo bloquea. */
 export function almacenLocalVerificar() {
@@ -30,7 +31,7 @@ export function recordarNotificacionVerificar(
   guardarNotificacionVerificar(almacen, id, ahora)
 }
 
-/** Muestra la notificación local sin solicitar permisos ni afectar el aviso en pantalla. */
+/** Deduplica el envío local y registra el plazo solo al confirmar la entrega. */
 export async function mostrarNotificacionVerificar(
   reporte: NonNullable<ReturnType<typeof seleccionarReporteCercano>>,
   senal: AbortSignal,
@@ -47,11 +48,15 @@ export async function mostrarNotificacionVerificar(
     const ultimaEnMemoria = ultimasEnMemoria.get(reporte.id)
     const marca = ultima === undefined ? ultimaEnMemoria : Math.max(ultima, ultimaEnMemoria ?? ultima)
     const mensaje = prepararNotificacionVerificar(reporte, Notification.permission, marca, ahora)
-    if (!mensaje) return
+    if (!mensaje || notificacionesEnCurso.has(reporte.id)) return
 
-    // Se reserva antes del envío para no repetirlo si dos avisos esperan el mismo registro.
-    recordarNotificacionVerificar(reporte.id, ahora, almacen)
-    await registro.showNotification(mensaje.titulo, mensaje.opciones)
+    notificacionesEnCurso.add(reporte.id)
+    try {
+      await registro.showNotification(mensaje.titulo, mensaje.opciones)
+      recordarNotificacionVerificar(reporte.id, Date.now(), almacen)
+    } finally {
+      notificacionesEnCurso.delete(reporte.id)
+    }
   } catch {
     // El aviso del mapa sigue disponible aunque el dispositivo no pueda notificar.
   }

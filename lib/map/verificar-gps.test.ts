@@ -1,6 +1,6 @@
 /** Simula las lecturas GPS del aviso, la notificación y las consultas cercanas. */
 import { expect, it } from "vitest"
-import { demoraConsultaVerificar, prepararNotificacionVerificar, reporteVisibleParaVerificar, velocidadDeLectura } from "./verificar-cerca"
+import { crearEstimadorVelocidadVerificar, demoraConsultaVerificar, prepararNotificacionVerificar, reporteVisibleParaVerificar, velocidadDeLectura } from "./verificar-cerca"
 
 const ahora = 10_000
 const lectura = { lat: -27.37, lon: -55.9, precision: 20, instante: ahora, velocidadMps: null }
@@ -17,11 +17,48 @@ it("sin velocidad conocida no muestra aviso ni notificación hasta tener una est
   expect(reporteVisibleParaVerificar(candidato, lectura, quieta)).toBe(candidato)
 })
 
-it("suprime aviso y notificación al andar rápido y los permite al frenar en el mismo lugar", () => {
+it("no confunde el jitter con conducción tras obtener una base suficiente, pero suprime la conducción sostenida", () => {
+  const inicial = { ...lectura, precision: 30 }
+  // Aproximadamente 5 m en un segundo. Sin base, la velocidad sigue siendo desconocida.
+  const temblor = { ...inicial, lat: inicial.lat + 0.000045, instante: ahora + 1000 }
+  expect(velocidadDeLectura(temblor, inicial)).toBeNull()
+
+  // Dos lecturas en extremos opuestos de la precisión, separadas por casi 60 m.
+  const oeste = { ...inicial, lat: inicial.lat - 0.000269 }
+  const este = { ...inicial, lat: inicial.lat + 0.000269, instante: ahora + 15_000 }
+  const quietaConJitter = { ...este, velocidadMps: velocidadDeLectura(este, oeste) }
+  expect(quietaConJitter.velocidadMps).toBeCloseTo(4, 1)
   const candidato = { ...reporte, metros: 15 }
-  const estimada = velocidadDeLectura(desplazada, lectura)
-  expect(estimada).toBeCloseTo(48 / 3.6, 0)
-  for (const velocidadMps of [estimada, 48 / 3.6, 15.01 / 3.6]) {
+  const visible = reporteVisibleParaVerificar(candidato, este, quietaConJitter)
+  expect(visible).toBe(candidato)
+  expect(prepararNotificacionVerificar(visible, "granted", undefined, ahora)).not.toBeNull()
+
+  const estimarEnReposo = crearEstimadorVelocidadVerificar()
+  const estimarEnMarcha = crearEstimadorVelocidadVerificar()
+  for (let segundos = 0; segundos <= 35; segundos++) {
+    const instante = ahora + segundos * 1000
+    // Dos muestras sucesivas pueden diferir 5 m, y las más alejadas, casi 60 m.
+    const reposo = { ...inicial, lat: segundos % 3 === 0 ? oeste.lat : este.lat - 0.000045 * (segundos % 2), instante }
+    const rapidezEnReposo = estimarEnReposo(reposo)
+    // ~30 km/h hacia el norte, con ~60 m de error en contra del movimiento entre 0 y 15 s.
+    const conduciendo = { ...inicial, lat: (segundos === 0 ? este.lat : oeste.lat) + 0.000075 * segundos, instante }
+    const rapidezEnMarcha = estimarEnMarcha(conduciendo)
+    const avisoEnReposo = reporteVisibleParaVerificar(candidato, reposo, { ...reposo, velocidadMps: rapidezEnReposo })
+    const avisoEnMarcha = reporteVisibleParaVerificar(candidato, conduciendo, { ...conduciendo, velocidadMps: rapidezEnMarcha })
+    expect(avisoEnReposo).toBe(segundos < 15 ? null : candidato)
+    expect(avisoEnMarcha).toBeNull()
+    expect(prepararNotificacionVerificar(avisoEnMarcha, "granted", undefined, ahora)).toBeNull()
+    if (segundos < 15) expect(rapidezEnMarcha).toBeNull()
+    else expect(rapidezEnMarcha).toBeGreaterThan(15 / 3.6)
+  }
+  expect(estimarEnMarcha({ ...inicial, instante: ahora + 90_000 })).toBeNull()
+  estimarEnReposo(null)
+  expect(estimarEnReposo({ ...inicial, instante: ahora + 36_000 })).toBeNull()
+})
+
+it("suprime aviso y notificación con velocidad GPS alta y los permite al frenar en el mismo lugar", () => {
+  const candidato = { ...reporte, metros: 15 }
+  for (const velocidadMps of [48 / 3.6, 15.01 / 3.6]) {
     const visible = reporteVisibleParaVerificar(candidato, lectura, { ...desplazada, velocidadMps })
     expect(visible).toBeNull()
     expect(prepararNotificacionVerificar(visible, "granted", undefined, ahora)).toBeNull()
@@ -33,7 +70,6 @@ it("suprime aviso y notificación al andar rápido y los permite al frenar en el
     expect(visible).toBe(candidato)
     expect(prepararNotificacionVerificar(visible, "granted", undefined, ahora)).not.toBeNull()
   }
-  expect(velocidadDeLectura({ ...desplazada, instante: ahora + 1580 }, desplazada)).toBe(0)
 })
 
 it("usa la cota desde el punto consultado: 58,9 m más 7,8 m no habilitan el aviso", () => {

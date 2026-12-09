@@ -1,7 +1,7 @@
 /** Pruebas del envío local desde el navegador. */
 import { afterEach, describe, expect, it, vi } from "vitest"
 
-import { mostrarNotificacionVerificar } from "./notificacion-verificar-cerca"
+import { mostrarNotificacionVerificar, recordarNotificacionVerificar } from "./notificacion-verificar-cerca"
 
 const reporte = { tipo: "reporte", id: 7, titulo: "Bache", metros: 25 } as const
 
@@ -60,19 +60,52 @@ describe("mostrarNotificacionVerificar", () => {
     expect(almacen.setItem).not.toHaveBeenCalled()
   })
 
-  it("no interrumpe el mapa si faltan las APIs o si el registro no puede mostrar la notificación", async () => {
+  it("reserva en memoria mientras envía, libera al fallar y guarda solo al concretar el envío", async () => {
     const { almacen, mostrar } = simularNavegador("granted")
     const otroReporte = { ...reporte, id: 8 }
     const senal = new AbortController().signal
-    mostrar.mockRejectedValue(new Error("No disponible"))
-    await expect(mostrarNotificacionVerificar(otroReporte, senal, almacen)).resolves.toBeUndefined()
+    const clave = "reporty:verificar-cerca-notificaciones"
+    const entrega = Promise.withResolvers<void>()
+    mostrar.mockReturnValueOnce(entrega.promise)
+    const intento = mostrarNotificacionVerificar(otroReporte, senal, almacen)
+    await mostrarNotificacionVerificar(otroReporte, senal, almacen)
+    // Captura el estado antes de resolver para no dejar una promesa pendiente si falla el test.
+    const guardadosDuranteEnvio = almacen.setItem.mock.calls.length
+    entrega.reject(new Error("No disponible"))
+    await expect(intento).resolves.toBeUndefined()
+    expect(guardadosDuranteEnvio).toBe(0)
     expect(mostrar).toHaveBeenCalledOnce()
+    expect(almacen.setItem).not.toHaveBeenCalled()
+    expect(almacen.getItem(clave)).toBeNull()
+
+    await mostrarNotificacionVerificar(otroReporte, senal, almacen)
+    await mostrarNotificacionVerificar(otroReporte, senal, almacen)
+    expect(mostrar).toHaveBeenCalledTimes(2)
+    expect(almacen.setItem).toHaveBeenCalledOnce()
+    expect(JSON.parse(almacen.getItem(clave)!)).toEqual({ 8: expect.any(Number) })
+  })
+
+  it("conserva la marca guardada al conceder permiso sin mostrar otra notificación", async () => {
+    const { almacen, mostrar } = simularNavegador("granted")
+    const id = 12
+    const ahora = Date.now()
+    recordarNotificacionVerificar(id, ahora, almacen)
+    await mostrarNotificacionVerificar({ ...reporte, id }, new AbortController().signal, almacen)
+    expect(mostrar).not.toHaveBeenCalled()
+    expect(almacen.setItem).toHaveBeenCalledExactlyOnceWith(
+      "reporty:verificar-cerca-notificaciones", JSON.stringify({ [id]: ahora }),
+    )
+  })
+
+  it("no interrumpe el mapa si faltan las APIs", async () => {
+    const { almacen, mostrar } = simularNavegador("granted")
+    const senal = new AbortController().signal
     vi.stubGlobal("navigator", {})
     await expect(mostrarNotificacionVerificar({ ...reporte, id: 10 }, senal, almacen)).resolves.toBeUndefined()
     simularNavegador("granted")
     vi.stubGlobal("Notification", undefined)
     await expect(mostrarNotificacionVerificar({ ...reporte, id: 11 }, senal, almacen)).resolves.toBeUndefined()
-    expect(almacen.setItem).toHaveBeenCalledOnce()
-    expect(mostrar).toHaveBeenCalledOnce()
+    expect(almacen.setItem).not.toHaveBeenCalled()
+    expect(mostrar).not.toHaveBeenCalled()
   })
 })

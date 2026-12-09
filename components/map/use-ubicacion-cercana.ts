@@ -23,7 +23,7 @@ import {
   pedirCercanos,
   seguirUbicacion,
 } from "@/lib/map/ubicacion-al-abrir"
-import { velocidadDeLectura, type LecturaParaVerificar } from "@/lib/map/verificar-cerca"
+import { crearEstimadorVelocidadVerificar, type LecturaParaVerificar } from "@/lib/map/verificar-cerca"
 import type { PuntoGeografico } from "@/lib/reportes/duplicados"
 import { esUbicacionAproximada, type UbicacionPrecisa } from "@/lib/geolocalizacion/ubicacion-precisa"
 import { detectarAppAndroid } from "@/lib/pwa/app-android"
@@ -236,18 +236,17 @@ export function useUbicacionCercana() {
       alUbicar(nueva)
     }
 
-    let anterior: LecturaParaVerificar | null = null
+    const estimarVelocidad = crearEstimadorVelocidadVerificar()
 
-    /** Usa las lecturas consecutivas del seguimiento, incluso si React agrupa sus actualizaciones. */
+    /** Estima con una base del seguimiento, incluso si React agrupa sus actualizaciones. */
     const alLeer = (nueva: LecturaParaVerificar) => {
       if (document.visibilityState !== "visible") return
-      setUbicacionParaVerificar({ ...nueva, velocidadMps: velocidadDeLectura(nueva, anterior) })
-      anterior = nueva
+      setUbicacionParaVerificar({ ...nueva, velocidadMps: estimarVelocidad(nueva) })
     }
 
-    /** Invalida la lectura para el aviso sin borrar el punto histórico que muestra el mapa. */
+    /** Reinicia la estimación para el aviso sin borrar el punto histórico que muestra el mapa. */
     const invalidarVerificacion = () => {
-      anterior = null
+      estimarVelocidad(null)
       setUbicacionParaVerificar(null)
     }
 
