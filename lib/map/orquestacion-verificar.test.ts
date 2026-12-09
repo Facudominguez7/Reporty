@@ -72,6 +72,27 @@ describe("orquestación de la verificación cercana", () => {
     expect(elegirAviso(parcial, origen, {}, {}, {}, ahora)?.reporte.id).toBe(2)
   })
 
+  it.each([true, false])("ofrece el cuarto sin un mensaje vacío (marcas conocidas: %s)", async (conocidas) => {
+    const futuro = new Date(ahora + 1000).toISOString()
+    const candidatos = [cerca, siguiente, ultimo, reporte(4, 45)]
+    const descartes: Record<number, number> = conocidas ? { 1: ahora, 2: ahora } : {}
+    const verificados = conocidas ? { 3: futuro } : {}
+    const leer = vi.fn(async (id: number) => id < 4 ? { ...disponible, disponibleDesde: futuro } : disponible)
+    const contexto = { descartes, verificados, ahora, anteriores: {} }
+    const estados = await comprobarReportes(candidatos, leer, contexto)
+    if (!conocidas) {
+      expect(leer.mock.calls).toEqual([[1], [2], [3]])
+      const faltan = reportesAComprobar(candidatos, { ...contexto, anteriores: estados }).length > 0
+      expect(mensajeResultadoManual(null, estados, faltan)).toBeNull()
+      leer.mockClear()
+    }
+    const comprobados = conocidas ? estados : await comprobarReportes(candidatos, leer, { ...contexto, anteriores: estados })
+    const aviso = elegirAviso(resolverLote(candidatos, comprobados).lote, origen, descartes, {}, verificados, ahora)
+    expect(leer.mock.calls).toEqual([[4]])
+    expect(aviso?.reporte.id).toBe(4)
+    expect(mensajeResultadoManual(aviso, comprobados)).toBeNull()
+  })
+
   it("descarta resultados abortados, ocultos o sin permiso", () => {
     expect(pedidoVigente(true, true, true)).toBe(false)
     expect(pedidoVigente(false, true, false)).toBe(false)

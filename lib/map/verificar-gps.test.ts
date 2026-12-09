@@ -56,6 +56,23 @@ it("no confunde el jitter con conducción tras obtener una base suficiente, pero
   expect(estimarEnReposo({ ...inicial, instante: ahora + 36_000 })).toBeNull()
 })
 
+it.each([false, true])("suprime la conducción reciente sin velocidad GPS (aceleración gradual: %s)", (gradual) => {
+  const estimar = crearEstimadorVelocidadVerificar()
+  const espera = gradual ? 15 : 10
+  const duracion = gradual ? 4 : 5
+  let actual = lectura
+  let velocidadMps: number | null = null
+  for (let segundo = 0; segundo <= espera + duracion; segundo++) {
+    const marcha = Math.max(0, segundo - espera)
+    const metros = (30 / 3.6) * (gradual ? marcha ** 2 / (2 * duracion) : marcha)
+    actual = { ...lectura, precision: 5, lat: lectura.lat + metros / 111_195, instante: ahora + segundo * 1000 }
+    velocidadMps = estimar(actual)
+  }
+  const visible = reporteVisibleParaVerificar({ ...reporte, metros: 15 }, actual, { ...actual, velocidadMps })
+  expect(visible).toBeNull()
+  expect(prepararNotificacionVerificar(visible, "granted", undefined, actual.instante)).toBeNull()
+})
+
 it("suprime aviso y notificación con velocidad GPS alta y los permite al frenar en el mismo lugar", () => {
   const candidato = { ...reporte, metros: 15 }
   for (const velocidadMps of [48 / 3.6, 15.01 / 3.6]) {

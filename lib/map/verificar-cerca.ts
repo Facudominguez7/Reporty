@@ -32,19 +32,32 @@ export function velocidadDeLectura(actual: LecturaParaVerificar, anterior: Lectu
   return distanciaEnMetros(anterior, actual) * 1000 / lapso
 }
 
-/** Mantiene solo dos referencias puntuales en memoria durante el seguimiento visible. */
+/** Mantiene la base larga y hasta cinco segundos de lecturas en memoria mientras el mapa está visible. */
 export function crearEstimadorVelocidadVerificar(): (actual: LecturaParaVerificar | null) => number | null {
   let base: LecturaParaVerificar | null = null
   let relevo: LecturaParaVerificar | null = null
+
+  let recientes: LecturaParaVerificar[] = []
 
   /** Renueva la base sin perder una referencia con al menos 15 s; null reinicia el seguimiento. */
   return (actual) => {
     if (actual === null || !ubicacionAptaParaVerificar(actual) || !Number.isFinite(actual.instante)) {
       base = relevo = null
+      recientes = []
       return null
     }
-    const instanteReciente = (relevo ?? base)?.instante ?? actual.instante
-    if (actual.instante < instanteReciente) base = relevo = null
+    if (actual.instante < (recientes.at(-1)?.instante ?? actual.instante)) {
+      base = relevo = null
+      recientes = []
+    }
+    recientes = recientes.filter(({ instante }) => actual.instante > instante && actual.instante - instante <= 5000)
+    /** Solo cuenta como rápida si supera tanto el margen de error como el umbral de velocidad. */
+    const rapidezReciente = recientes.reduce((maxima, anterior) => {
+      const metros = distanciaEnMetros(anterior, actual)
+      return metros > anterior.precision + actual.precision
+        ? Math.max(maxima, metros * 1000 / (actual.instante - anterior.instante)) : maxima
+    }, 0)
+    recientes.push(actual)
     if (relevo && actual.instante - relevo.instante >= BASE_MINIMA_VELOCIDAD_MS) {
       base = relevo
       relevo = null
@@ -54,7 +67,9 @@ export function crearEstimadorVelocidadVerificar(): (actual: LecturaParaVerifica
       relevo = null
     }
     if (!relevo && actual.instante - base.instante >= BASE_MINIMA_VELOCIDAD_MS) relevo = actual
-    return velocidadDeLectura(actual, base)
+    const gps = velocidadDeLectura(actual, null)
+    const larga = velocidadDeLectura(actual, base)
+    return gps ?? (rapidezReciente > VELOCIDAD_MAXIMA_AVISO_MPS ? Math.max(rapidezReciente, larga ?? 0) : larga)
   }
 }
 

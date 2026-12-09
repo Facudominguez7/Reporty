@@ -4,12 +4,13 @@ import type { EstadoSigueIgual } from "@/lib/reportes/sigue-igual"
 import { distanciaEnMetros } from "@/lib/reportes/duplicados"
 import { redondearCoordenada, type ElementoCercano } from "./cercanos"
 import {
-  demoraConsultaVerificar, RADIO_CONSULTA, reporteVisibleParaVerificar,
+  demoraConsultaVerificar, DESCARTE_AVISO_MS, RADIO_CONSULTA, reporteVisibleParaVerificar,
   seleccionarReporteCercano, ubicacionAptaParaVerificar, type LecturaParaVerificar,
 } from "./verificar-cerca"
 
 type Marcas = Record<number, number>
 type Estados = Partial<Record<number, EstadoSigueIgual | null>>
+type ContextoComprobacion = { anteriores: Estados; descartes: Marcas; verificados: Partial<Record<number, string | null>>; ahora: number }
 export type AvisoVerificar = {
   reporte: NonNullable<ReturnType<typeof seleccionarReporteCercano>>
   estado: EstadoSigueIgual
@@ -35,20 +36,32 @@ export function unirDescartes(guardados: Marcas, memoria: Marcas): Marcas {
   return unidos
 }
 
-/** Acota a tres lecturas por búsqueda, priorizando los más cercanos de todo el radio. */
-export function reportesAComprobar(resultados: readonly ElementoCercano[]) {
-  return resultados.filter(({ tipo, metros }) => tipo === "reporte" && metros >= 0 && metros <= RADIO_CONSULTA)
+/** Prioriza hasta tres reportes del radio que aún necesitan una comprobación. */
+export function reportesAComprobar(resultados: readonly ElementoCercano[], contexto?: ContextoComprobacion) {
+  return resultados.filter(({ id, tipo, metros }) => tipo === "reporte" && metros >= 0 && metros <= RADIO_CONSULTA &&
+    (!contexto || (!Object.hasOwn(contexto.anteriores, id) &&
+      !(contexto.ahora - contexto.descartes[id] < DESCARTE_AVISO_MS) &&
+      !(Date.parse(contexto.verificados[id] ?? "") > contexto.ahora))))
     .sort((a, b) => a.metros - b.metros).slice(0, 3)
 }
 
-/** Aísla fallas individuales sin perder los estados que sí se pudieron leer. */
-export async function comprobarReportes(resultados: readonly ElementoCercano[], leer: (id: number) => Promise<EstadoSigueIgual | null>): Promise<Estados> {
-  const candidatos = reportesAComprobar(resultados)
+/** Avanza entre los candidatos y reintenta un fallo total solo tras agotar los no comprobados. */
+export async function comprobarReportes(resultados: readonly ElementoCercano[],
+  leer: (id: number) => Promise<EstadoSigueIgual | null>, contexto?: ContextoComprobacion): Promise<Estados> {
+  let anteriores: Estados = {}
+  for (const { id } of resultados) {
+    if (contexto && Object.hasOwn(contexto.anteriores, id)) anteriores[id] = contexto.anteriores[id]
+  }
+  let candidatos = reportesAComprobar(resultados, contexto && { ...contexto, anteriores })
+  if (!candidatos.length && contexto && fallaronTodasLasLecturas(anteriores)) {
+    anteriores = {}
+    candidatos = reportesAComprobar(resultados, { ...contexto, anteriores })
+  }
   const estados = await Promise.allSettled(candidatos.map(async ({ id }) => leer(id)))
-  return Object.fromEntries(candidatos.map(({ id }, indice) => {
+  return { ...anteriores, ...Object.fromEntries(candidatos.map(({ id }, indice) => {
     const estado = estados[indice]
     return [id, estado.status === "fulfilled" ? estado.value : null]
-  }))
+  })) }
 }
 
 /** Retiene el lote completo; un estado de operador invalida todo el resultado. */
@@ -100,8 +113,8 @@ export function mensajeInicioManual(habilitado: boolean, ubicacion: UbicacionPre
 }
 
 /** Resume la búsqueda manual solo si no quedó un aviso para mostrar. */
-export function mensajeResultadoManual(aviso: AvisoVerificar | null, estados: Estados | null): MensajeVerificar | null {
-  if (aviso) return null
+export function mensajeResultadoManual(aviso: AvisoVerificar | null, estados: Estados | null, faltan = false): MensajeVerificar | null {
+  if (aviso || faltan) return null
   if (!estados) return { tipo: "error", texto: "No pudimos buscar reportes cerca tuyo. Probá de nuevo." }
   if (fallaronTodasLasLecturas(estados)) return { tipo: "error", texto: "No pudimos comprobar todos los reportes cercanos. Probá de nuevo." }
   return { tipo: "info", texto: "No hay reportes pendientes para verificar cerca tuyo." }

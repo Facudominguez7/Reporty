@@ -19,7 +19,7 @@ import {
 } from "@/lib/map/verificar-cerca"
 import {
   comprobarReportes, conservarLote, demoraAutomatica, elegirAviso, fallaronTodasLasLecturas,
-  mensajeInicioManual, mensajeResultadoManual, pedidoVigente, resolverLote, unirDescartes,
+  mensajeInicioManual, mensajeResultadoManual, pedidoVigente, reportesAComprobar, resolverLote, unirDescartes,
   type AvisoVerificar, type IntentoVerificar, type LoteVerificar, type MensajeVerificar,
 } from "@/lib/map/orquestacion-verificar"
 import type { EstadoSigueIgual } from "@/lib/reportes/sigue-igual"
@@ -46,11 +46,11 @@ export function useVerificarCerca(ubicacion: LecturaParaVerificar | null) {
   const [instante, setInstante] = useState(0)
   const apta = ubicacionAptaParaVerificar(ubicacion) ? ubicacion : null
   const activa = habilitado && !operador
-  const actual = useRef({ apta, descartes, verificados })
+  const actual = useRef({ apta, descartes, verificados, lote })
 
   useEffect(() => {
-    actual.current = { apta, descartes, verificados }
-  }, [apta, descartes, verificados])
+    actual.current = { apta, descartes, verificados, lote }
+  }, [apta, descartes, verificados, lote])
 
   useEffect(() => {
     let vigente = true
@@ -110,7 +110,12 @@ export function useVerificarCerca(ubicacion: LecturaParaVerificar | null) {
     try {
       const resultados = await pedirCercanos({ lat: origen.lat, lon: origen.lon, radio: RADIO_CONSULTA, solo: "para-verificar" }, pedido.signal)
       if (!vigente()) return
-      const estados = await comprobarReportes(resultados, leerEstadoSigueIgual)
+      const antes = actual.current
+      const inicio = Date.now()
+      const estados = await comprobarReportes(resultados, leerEstadoSigueIgual, {
+        anteriores: antes.lote?.estados ?? {}, verificados: antes.verificados, ahora: inicio,
+        descartes: unirDescartes(leerDescartesVerificar(almacenLocalVerificar(), inicio), antes.descartes),
+      })
       if (!vigente()) return
       const resultado = resolverLote(resultados, estados)
       setLote(resultado.lote)
@@ -119,16 +124,19 @@ export function useVerificarCerca(ubicacion: LecturaParaVerificar | null) {
         setOperador(true)
         return
       }
-      if (fallaronTodasLasLecturas(estados)) reintentar()
       const ahora = Date.now()
       const persistidos = leerDescartesVerificar(almacenLocalVerificar(), ahora)
       setGuardados(persistidos)
       setInstante(ahora)
+      const { apta, descartes, verificados } = actual.current
+      const faltan = reportesAComprobar(resultados, {
+        anteriores: estados, descartes: unirDescartes(persistidos, descartes), verificados, ahora,
+      }).length > 0
+      if (faltan || fallaronTodasLasLecturas(estados)) reintentar()
       if (manual) {
-        const { apta, descartes, verificados } = actual.current
         // Si hay un candidato pero no corresponde avisar por velocidad, no mostramos un mensaje vacío.
         const lectura = apta && { ...apta, velocidadMps: 0 }
-        mostrarMensaje(mensajeResultadoManual(elegirAviso(resultado.lote, lectura, persistidos, descartes, verificados, ahora), estados))
+        mostrarMensaje(mensajeResultadoManual(elegirAviso(resultado.lote, lectura, persistidos, descartes, verificados, ahora), estados, faltan))
       }
     } catch {
       if (vigente()) {
