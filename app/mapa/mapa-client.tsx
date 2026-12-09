@@ -1,5 +1,7 @@
 "use client"
 
+/** Mapa público con sus capas, controles y avisos durante la visita. */
+
 import { useCallback, useEffect, useMemo, useRef, useState, useTransition } from "react"
 import { preconnect } from "react-dom"
 import dynamic from "next/dynamic"
@@ -18,6 +20,7 @@ import { MascotasOnboardingModal, OnboardingModal } from "@/components/onboardin
 import { IntroEntrada } from "@/components/intro-entrada"
 import type { ContenidoZonaMapa, FiltrosMapa } from "@/database/queries/reportes/mapa-por-zona"
 import { useContenidoZonaMapa } from "@/components/map/use-contenido-zona"
+import { AvisoVerificarCerca } from "@/components/map/aviso-verificar-cerca"
 import { AvisoCargaZona } from "@/components/map/aviso-carga-zona"
 import { AvisoUbicacionDenegada } from "@/components/map/aviso-ubicacion-denegada"
 import { AvisoUbicacionFallida } from "@/components/map/aviso-ubicacion-fallida"
@@ -26,6 +29,7 @@ import { ColumnaControles } from "@/components/map/columna-controles"
 import { PanelCercanos, resumenCercanos } from "@/components/map/panel-cercanos"
 import type { ElegidoMapa } from "@/components/map/tarjeta-mapa"
 import { useUbicacionCercana } from "@/components/map/use-ubicacion-cercana"
+import { useVerificarCerca } from "@/components/map/use-verificar-cerca"
 import type { MascotaMapa } from "@/database/queries/mascotas/mapa"
 import { getInitialMapTilePreloadScript, MAP_TILE_ORIGIN } from "@/lib/map/initial-view"
 import type { FocoReporte } from "@/lib/map/foco-reporte"
@@ -95,6 +99,7 @@ type MapaPorZonaProps = {
 function MapaPorZona({ contenidoInicial, filtros, mascotas, layer, focoReporte, filtrosActivos }: MapaPorZonaProps) {
   const { contenido, alCambiarZona, estado, reintentar } = useContenidoZonaMapa(contenidoInicial, filtros)
   const cerca = useUbicacionCercana()
+  const { aviso, optIn, verificarAhora, cerrar, alVerificar } = useVerificarCerca(cerca.ubicacionParaVerificar)
   // Memorizada: el mapa solo redibuja el punto y el círculo si cambian la ubicación o el radio.
   const ubicacionPersona = useMemo(
     () => (cerca.ubicacion ? { lat: cerca.ubicacion.lat, lon: cerca.ubicacion.lon, radio: cerca.radio } : null),
@@ -126,6 +131,16 @@ function MapaPorZona({ contenidoInicial, filtros, mascotas, layer, focoReporte, 
       {cerca.avisoDenegado && <AvisoUbicacionDenegada onCerrar={cerca.cerrarAviso} />}
       {cerca.avisoFallo && <AvisoUbicacionFallida estado={cerca.avisoFallo} enApp={cerca.enApp} onReintentar={cerca.reintentarUbicacion} onCerrar={cerca.cerrarAviso} />}
       {layer === "reportes" && <AvisoCargaZona estado={estado} onReintentar={reintentar} />}
+      {aviso && (
+        <AvisoVerificarCerca
+          key={aviso.reporte.id}
+          reporte={aviso.reporte}
+          estado={aviso.estado}
+          optIn={optIn}
+          onCerrar={() => cerrar(aviso.reporte.id)}
+          onVerificado={(nuevoEstado) => alVerificar(aviso.reporte.id, nuevoEstado)}
+        />
+      )}
     </div>
     <MapContainer
       reports={contenido.tipo === "puntos" ? contenido.reportes : SIN_PUNTOS}
@@ -154,6 +169,7 @@ function MapaPorZona({ contenidoInicial, filtros, mascotas, layer, focoReporte, 
     <ColumnaControles
       layer={layer}
       filtrosActivos={filtrosActivos}
+      onVerificarCerca={verificarAhora}
       cerca={ubicacionPersona ? {
         ...resumenCercanos(cerca.estado, cerca.cercanos),
         estado: cerca.estado,

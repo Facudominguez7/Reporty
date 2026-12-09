@@ -1,10 +1,10 @@
 import { beforeEach, describe, expect, it, vi } from "vitest"
 
-import { buscarCercanos } from "./cercanos"
+import { buscarCercanos, leerEstadosCercanos } from "./cercanos"
 
-const mocks = vi.hoisted(() => ({ rpc: vi.fn() }))
+const mocks = vi.hoisted(() => ({ rpc: vi.fn(), from: vi.fn() }))
 vi.mock("server-only", () => ({}))
-vi.mock("@/utils/supabase/public", () => ({ createPublicClient: () => ({ rpc: mocks.rpc }) }))
+vi.mock("@/utils/supabase/public", () => ({ createPublicClient: () => ({ rpc: mocks.rpc, from: mocks.from }) }))
 
 beforeEach(() => {
   mocks.rpc.mockReset().mockResolvedValue({
@@ -13,6 +13,21 @@ beforeEach(() => {
       { tipo: "mascota", id: 3, titulo: "perro", metros: 200 },
     ],
     error: null,
+  })
+})
+
+describe("leerEstadosCercanos", () => {
+  it("lee el punto y el estado públicos solo para los IDs pedidos y no eliminados", async () => {
+    const is = vi.fn().mockResolvedValue({ data: [{ id: 7, estado_id: 1, lat: -27.37, lon: -55.9 }], error: null })
+    const dentro = vi.fn().mockReturnValue({ is })
+    const select = vi.fn().mockReturnValue({ in: dentro })
+    mocks.from.mockReturnValue({ select })
+
+    expect(await leerEstadosCercanos([7])).toEqual(new Map([[7, { estadoId: 1, lat: -27.37, lon: -55.9 }]]))
+    expect(mocks.from).toHaveBeenCalledExactlyOnceWith("reportes")
+    expect(select).toHaveBeenCalledExactlyOnceWith("id, estado_id, lat, lon")
+    expect(dentro).toHaveBeenCalledExactlyOnceWith("id", [7])
+    expect(is).toHaveBeenCalledExactlyOnceWith("deleted_at", null)
   })
 })
 

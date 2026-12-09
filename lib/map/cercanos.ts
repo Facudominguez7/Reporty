@@ -37,6 +37,11 @@ export type ElementoCercano = {
   titulo: string
   /** Distancia a la persona en metros, calculada por PostGIS. */
   metros: number
+  /** Estado del reporte; llega únicamente en el modo para verificar. */
+  estadoId?: number
+  /** Punto público del reporte; llega únicamente en el modo para verificar. */
+  lat?: number
+  lon?: number
 }
 
 /**

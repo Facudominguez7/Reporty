@@ -8,7 +8,8 @@
 import { NextRequest, NextResponse } from "next/server"
 import { z } from "zod"
 
-import { buscarCercanos } from "@/database/queries/mapa/cercanos"
+import { aceptaSigueIgual, ESTADOS_SIGUE_IGUAL } from "@/lib/reportes/sigue-igual"
+import { buscarCercanos, leerEstadosCercanos } from "@/database/queries/mapa/cercanos"
 import {
   RADIO_CERCANOS_MAXIMO,
   RADIO_CERCANOS_MINIMO,
@@ -22,6 +23,7 @@ const esquemaPedido = z.object({
   lat: z.number().finite(),
   lon: z.number().finite(),
   radio: z.number().int().min(RADIO_CERCANOS_MINIMO).max(RADIO_CERCANOS_MAXIMO),
+  solo: z.literal("para-verificar").optional(),
 })
 
 /** Respuesta de error, sin caché. */
@@ -32,7 +34,7 @@ function error(mensaje: string, status: number) {
 /**
  * Devuelve lo que hay cerca de la persona, ordenado por distancia.
  *
- * @param request - Pedido con `{ lat, lon, radio }` en el cuerpo JSON.
+ * @param request - Pedido con `{ lat, lon, radio }` en el cuerpo JSON. Con `solo: "para-verificar"` devuelve únicamente reportes que aceptan «Sigue igual», con su `estadoId` y el punto público si está disponible.
  * @returns `{ cercanos }`, o un error 400 si el punto está fuera de Posadas o el radio fuera de rango.
  */
 export async function POST(request: NextRequest) {
@@ -52,12 +54,27 @@ export async function POST(request: NextRequest) {
 
   // Los logs solo llevan el código y el mensaje del error: nunca la coordenada.
   try {
-    const { data, error: errorConsulta } = await buscarCercanos({ lat, lon, radio: pedido.data.radio })
+    const paraVerificar = pedido.data.solo === "para-verificar"
+    const parametros = { lat, lon, radio: pedido.data.radio }
+    const { data, error: errorConsulta } = await buscarCercanos(
+      paraVerificar ? { ...parametros, estados: ESTADOS_SIGUE_IGUAL } : parametros,
+    )
     if (errorConsulta) {
       console.error("Error al buscar cercanos:", { code: errorConsulta.code, message: errorConsulta.message })
       return error("No se pudo buscar lo que hay cerca", 500)
     }
-    return NextResponse.json({ cercanos: data }, { headers: SIN_CACHE })
+    if (!paraVerificar) return NextResponse.json({ cercanos: data }, { headers: SIN_CACHE })
+
+    const reportes = data.filter(({ tipo }) => tipo === "reporte")
+    const estados = await leerEstadosCercanos(reportes.map(({ id }) => id))
+    const cercanos = reportes.flatMap((reporte) => {
+      const datos = estados.get(reporte.id)
+      if (!datos || !aceptaSigueIgual(datos.estadoId)) return []
+      const { estadoId, lat, lon } = datos
+      const punto = lat !== null && lon !== null ? { lat, lon } : {}
+      return [{ ...reporte, estadoId, ...punto }]
+    })
+    return NextResponse.json({ cercanos }, { headers: SIN_CACHE })
   } catch (excepcion) {
     console.error("Error en API /api/mapa/cerca:", excepcion instanceof Error ? excepcion.name : "desconocido")
     return error("Error interno del servidor", 500)

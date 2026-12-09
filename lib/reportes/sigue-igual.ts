@@ -91,9 +91,12 @@ export function diaYMes(fecha: string): string {
   return formatearFechaArgentina(fecha, { day: "numeric", month: "long" })
 }
 
+/** Estados que admiten «Sigue igual», también usados para la búsqueda cercana. */
+export const ESTADOS_SIGUE_IGUAL: readonly number[] = [REPORT_STATE_IDS.PENDIENTE, REPORT_STATE_IDS.TOMADO_DEFENSORIA]
+
 /** Indica si un reporte, por su id de estado, acepta «Sigue igual». */
 export function aceptaSigueIgual(estadoId: number | null | undefined): boolean {
-  return estadoId === REPORT_STATE_IDS.PENDIENTE || estadoId === REPORT_STATE_IDS.TOMADO_DEFENSORIA
+  return estadoId != null && ESTADOS_SIGUE_IGUAL.includes(estadoId)
 }
 
 /** Igual que `aceptaSigueIgual`, para las vistas que solo conocen el nombre del estado. */

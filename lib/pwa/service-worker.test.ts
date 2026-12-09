@@ -1,6 +1,9 @@
+/** Pruebas de caché, push y navegación desde notificaciones de Reporty. */
 import { readFileSync } from "node:fs"
 import { fileURLToPath } from "node:url"
 import { beforeEach, describe, expect, it, vi } from "vitest"
+
+import { prepararNotificacionVerificar } from "@/lib/map/verificar-cerca"
 
 const ORIGEN = "https://reporty.com.ar"
 const codigoServiceWorker = readFileSync(
@@ -223,6 +226,20 @@ describe("service worker de Reporty", () => {
     expect(notificacion.close).toHaveBeenCalled()
     expect(pestana.navigate).toHaveBeenCalledWith(`${ORIGEN}/reportes/7`)
     expect(pestana.focus).toHaveBeenCalled()
+    expect(sw.selfFalso.clients.openWindow).not.toHaveBeenCalled()
+  })
+
+  it("al tocar el aviso local navega y enfoca la confirmación rápida", async () => {
+    const sw = cargarServiceWorker(red)
+    const pestana = { url: `${ORIGEN}/mapa`, focus: vi.fn(), navigate: vi.fn() }
+    sw.selfFalso.clients.matchAll.mockResolvedValue([pestana])
+
+    const aviso = prepararNotificacionVerificar({ tipo: "reporte", id: 7, titulo: "Bache", metros: 25 }, "granted", undefined, 0)!
+    const notificacion = await sw.despacharClicNotificacion(aviso.opciones.data)
+
+    expect(notificacion.close).toHaveBeenCalledOnce()
+    expect(pestana.navigate).toHaveBeenCalledExactlyOnceWith(`${ORIGEN}/reportes/7?returnTo=%2Fmapa&accion=verificar`)
+    expect(pestana.focus).toHaveBeenCalledOnce()
     expect(sw.selfFalso.clients.openWindow).not.toHaveBeenCalled()
   })
 

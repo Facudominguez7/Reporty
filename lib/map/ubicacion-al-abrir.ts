@@ -13,6 +13,7 @@
  * La lectura exacta solo se usa en el teléfono para dibujar el punto; al servidor sale redondeada
  * (`pedirCercanos`).
  */
+import type { LecturaParaVerificar } from "@/lib/map/verificar-cerca"
 import type { ElementoCercano } from "@/lib/map/cercanos"
 import {
   DISTANCIA_ACTUALIZAR_CERCANOS_M,
@@ -265,17 +266,26 @@ export function debeReintentarAlVolver({ permiso, enApp, pidioReintentar }: {
  * cuando el permiso ya está dado, así que no vuelve a abrir el diálogo.
  *
  * @param geolocalizacion - `navigator.geolocation` (inyectable en pruebas).
- * @param alMover - Recibe cada lectura dentro de Posadas; las de afuera se ignoran.
+ * @param alMover - Recibe cada lectura dentro de Posadas.
+ * @param alInvalidar - Avisa si la lectura salió de Posadas o se perdió el permiso, sin mover el punto del mapa.
+ * @param alLeer - Recibe opcionalmente la misma lectura con tiempo y velocidad para verificar.
  * @returns Función que detiene el seguimiento y apaga el GPS.
  */
-export function seguirUbicacion(geolocalizacion: Geolocation, alMover: (ubicacion: UbicacionPrecisa) => void): () => void {
+export function seguirUbicacion(
+  geolocalizacion: Geolocation,
+  alMover: (ubicacion: UbicacionPrecisa) => void,
+  alInvalidar?: () => void,
+  alLeer?: (lectura: LecturaParaVerificar) => void,
+): () => void {
   const id = geolocalizacion.watchPosition(
-    ({ coords }) => {
-      if (!dentroDePosadas(coords.latitude, coords.longitude)) return
-      alMover({ lat: coords.latitude, lon: coords.longitude, precision: coords.accuracy })
+    ({ coords, timestamp }) => {
+      if (!dentroDePosadas(coords.latitude, coords.longitude)) return alInvalidar?.()
+      const ubicacion = { lat: coords.latitude, lon: coords.longitude, precision: coords.accuracy }
+      alMover(ubicacion)
+      alLeer?.({ ...ubicacion, instante: timestamp, velocidadMps: coords.speed })
     },
-    // Un error suelto (sin señal un rato) no corta nada: el punto queda en la última lectura.
-    () => {},
+    // Un error suelto (sin señal un rato) no corta nada.
+    (error) => { if (error.code === 1) alInvalidar?.() },
     { enableHighAccuracy: true, maximumAge: 5_000 },
   )
   return () => geolocalizacion.clearWatch(id)
@@ -336,19 +346,20 @@ export function debeEncuadrarRadio({ radioAnterior, radio }: { radioAnterior: nu
  * @param pedido.lat - Latitud de la persona.
  * @param pedido.lon - Longitud de la persona.
  * @param pedido.radio - Radio en metros.
+ * @param pedido.solo - Modo opcional de reportes que aceptan verificación.
  * @param signal - Para cancelar el pedido si cambia el radio.
  * @param hacerFetch - `fetch` (inyectable en pruebas).
  * @returns Los elementos cercanos, ordenados por distancia. Lanza si el servidor responde con error.
  */
 export async function pedirCercanos(
-  { lat, lon, radio }: { lat: number; lon: number; radio: number },
+  { lat, lon, radio, solo }: { lat: number; lon: number; radio: number; solo?: "para-verificar" },
   signal?: AbortSignal,
   hacerFetch: typeof fetch = fetch,
 ): Promise<ElementoCercano[]> {
   const respuesta = await hacerFetch("/api/mapa/cerca", {
     method: "POST",
     headers: { "content-type": "application/json" },
-    body: JSON.stringify({ lat: redondearCoordenada(lat), lon: redondearCoordenada(lon), radio }),
+    body: JSON.stringify({ lat: redondearCoordenada(lat), lon: redondearCoordenada(lon), radio, solo }),
     signal,
   })
   if (!respuesta.ok) throw new Error(`No se pudo buscar lo que hay cerca (${respuesta.status})`)

@@ -1,5 +1,6 @@
 "use client"
 
+/** Permisos y suscripciones push de este navegador. */
 import { eliminarSuscripcionPushAction, guardarSuscripcionPushAction } from "@/app/cuenta/push-actions"
 
 /** Resultado de intentar activar las notificaciones en este dispositivo. */
@@ -65,22 +66,34 @@ export async function leerSuscripcionPush(): Promise<PushSubscription | null> {
  * Tiene que llamarse desde un gesto de la persona (un clic): los navegadores ignoran el
  * pedido de permiso fuera de un gesto, y en la app Android lo atiende el diálogo del sistema.
  *
- * @param clavePublica - Clave pública VAPID que devuelve `obtenerEstadoPushAction`.
- * @returns Cómo terminó el intento.
+ * @param clavePublica - Clave pública VAPID, o `null` para avisos solo locales.
+ * @param preparado - Registro ya listo para pedir permiso sin esperar nada después del clic.
+ * @returns Cómo terminó el intento. Con un registro preparado, «activada» confirma que se
+ * guardó la suscripción; el permiso concedido se informa por separado con `alConceder`.
  */
-export async function activarPushEnEsteDispositivo(clavePublica: string): Promise<ResultadoActivacionPush> {
+export async function activarPushEnEsteDispositivo(
+  clavePublica: string | null,
+  preparado?: { registro: ServiceWorkerRegistration; alConceder: () => void },
+): Promise<ResultadoActivacionPush> {
   try {
-    const pushManager = await obtenerPushManager()
-    if (!pushManager) return "no-soportado"
+    const pushManager = preparado ? preparado.registro.pushManager : await obtenerPushManager()
+    if (!preparado && !pushManager) return "no-soportado"
 
     const permiso = await Notification.requestPermission()
     if (permiso !== "granted") return "denegada"
+
+    preparado?.alConceder()
+    if (!clavePublica || !pushManager) return preparado ? "no-soportado" : "activada"
 
     const suscripcion = await pushManager.subscribe({
       userVisibleOnly: true,
       applicationServerKey: base64UrlABytes(clavePublica),
     })
-    const resultado = await guardarSuscripcionPushAction(suscripcion.toJSON())
+    const resultado = await guardarSuscripcionPushAction(suscripcion.toJSON()).catch(async (error: unknown) => {
+      // En el mapa, una suscripción sin confirmar no debe tapar la invitación general.
+      if (preparado) await suscripcion.unsubscribe().catch(() => false)
+      throw error
+    })
     if (!resultado.success) {
       await suscripcion.unsubscribe().catch(() => false)
       return "error"

@@ -1,5 +1,6 @@
 "use client"
 
+/** Invitaciones a activar las notificaciones de Reporty. */
 import { useEffect, useState, useTransition } from "react"
 import { usePathname } from "next/navigation"
 import { Bell, X } from "lucide-react"
@@ -10,11 +11,20 @@ import { MENSAJES_ACTIVACION_PUSH } from "@/components/cuenta/notificaciones-sec
 import { Button } from "@/components/ui/button"
 import { activarPushEnEsteDispositivo, leerSuscripcionPush, navegadorSoportaPush } from "@/lib/push/cliente"
 
-/** Clave de `localStorage` que guarda cuándo la persona eligió «Ahora no» en este navegador. */
+/** Clave de `localStorage` que guarda cuándo dejar de ofrecer la invitación en este navegador. */
 export const CLAVE_INVITACION_PUSH_DESCARTADA = "reporty:invitacion-push-descartada"
 
-/** Días que la invitación queda escondida después de «Ahora no»; después se vuelve a ofrecer. */
+/** Días que la invitación queda escondida después de registrar una decisión. */
 export const DIAS_PARA_REOFRECER_PUSH = 14
+
+/** Recuerda el descarte de la invitación con el mismo plazo en todos los flujos. */
+export function recordarDescarteInvitacionPush(): void {
+  try {
+    window.localStorage.setItem(CLAVE_INVITACION_PUSH_DESCARTADA, String(Date.now()))
+  } catch {
+    // El flujo puede continuar aunque no se pueda guardar el descarte.
+  }
+}
 
 /**
  * Rutas sin aviso automático: crear un reporte ya tiene su invitación propia y el mapa ocupa la
@@ -191,11 +201,7 @@ export function InvitacionPush({ pregunta, flotante = false }: { pregunta: strin
 
   /** Recuerda la elección en este navegador y oculta la invitación. */
   const descartar = () => {
-    try {
-      window.localStorage.setItem(CLAVE_INVITACION_PUSH_DESCARTADA, String(Date.now()))
-    } catch {
-      // Sin almacenamiento: solo se oculta por ahora.
-    }
+    recordarDescarteInvitacionPush()
     setResultado("descartada")
   }
 

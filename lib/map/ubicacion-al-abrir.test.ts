@@ -418,6 +418,17 @@ describe("pedirCercanos", () => {
     expect(cercanos).toEqual([{ tipo: "reporte", id: 7, titulo: "Bache", metros: 90 }])
   })
 
+  it("manda el modo de verificación solo cuando se pide", async () => {
+    const fetchFalso = vi.fn().mockResolvedValue(new Response(JSON.stringify({ cercanos: [] })))
+    const signal = new AbortController().signal
+
+    await expect(pedirCercanos({ lat: -27.37, lon: -55.9, radio: 100, solo: "para-verificar" }, signal, fetchFalso)).resolves.toEqual([])
+    const [url, opciones] = fetchFalso.mock.calls[0]
+    expect(url).toBe("/api/mapa/cerca")
+    expect(opciones.signal).toBe(signal)
+    expect(JSON.parse(opciones.body)).toEqual({ lat: -27.37, lon: -55.9, radio: 100, solo: "para-verificar" })
+  })
+
   it("lanza si el servidor responde con error", async () => {
     const fetchFalso = vi.fn().mockResolvedValue(new Response("{}", { status: 500 }))
 
@@ -449,8 +460,9 @@ describe("seguirUbicacion", () => {
       clearWatch: vi.fn(),
       getCurrentPosition: vi.fn(),
     }
-    const leer = (lat: number, lon: number, precision = 10) =>
-      emitir({ coords: { latitude: lat, longitude: lon, accuracy: precision } } as GeolocationPosition)
+    /** Emite una lectura del mismo reloj y con la misma velocidad que informa el GPS. */
+    const leer = (lat: number, lon: number, precision = 10, speed: number | null = null, timestamp = 1_000) =>
+      emitir({ coords: { latitude: lat, longitude: lon, accuracy: precision, speed }, timestamp } as GeolocationPosition)
     return { geo, leer }
   }
 
@@ -467,6 +479,25 @@ describe("seguirUbicacion", () => {
     expect(alMover).toHaveBeenNthCalledWith(2, { lat: -27.369, lon: -55.897, precision: 8 })
   })
 
+  it("entrega tiempo y velocidad a verificación, sin cambiar la lectura del mapa ni pedir otra", () => {
+    const { geo, leer } = geoSeguimiento()
+    const alMover = vi.fn()
+    const alLeer = vi.fn()
+    const lectura = { lat: -27.37, lon: -55.9, precision: 12 }
+
+    seguirUbicacion(geo as unknown as Geolocation, alMover, undefined, alLeer)
+    leer(lectura.lat, lectura.lon, lectura.precision, 48 / 3.6, 2_500)
+    leer(lectura.lat, lectura.lon, lectura.precision, null, 3_000)
+
+    expect(alMover.mock.calls).toEqual([[lectura], [lectura]])
+    expect(alLeer.mock.calls).toEqual([
+      [{ ...lectura, instante: 2_500, velocidadMps: 48 / 3.6 }],
+      [{ ...lectura, instante: 3_000, velocidadMps: null }],
+    ])
+    expect(geo.watchPosition).toHaveBeenCalledTimes(1)
+    expect(geo.getCurrentPosition).not.toHaveBeenCalled()
+  })
+
   it("ignora las lecturas fuera de Posadas", () => {
     const { geo, leer } = geoSeguimiento()
     const alMover = vi.fn()
@@ -475,6 +506,24 @@ describe("seguirUbicacion", () => {
     leer(-34.6, -58.38)
 
     expect(alMover).not.toHaveBeenCalled()
+  })
+
+  it("avisa si se revoca el permiso o sale de Posadas, sin pedir otra posición", () => {
+    const { geo, leer } = geoSeguimiento()
+    const alMover = vi.fn()
+    const invalidar = vi.fn()
+
+    seguirUbicacion(geo as unknown as Geolocation, alMover, invalidar)
+    const [, fallo] = geo.watchPosition.mock.calls[0] as unknown as [PositionCallback, PositionErrorCallback]
+    leer(-27.37, -55.9)
+    fallo({ code: 2 } as GeolocationPositionError)
+    expect(invalidar).not.toHaveBeenCalled()
+    fallo({ code: 1 } as GeolocationPositionError)
+    leer(-34.6, -58.38)
+
+    expect(invalidar).toHaveBeenCalledTimes(2)
+    expect(alMover).toHaveBeenCalledTimes(1)
+    expect(geo.getCurrentPosition).not.toHaveBeenCalled()
   })
 
   it("al detenerlo deja de usar el GPS", () => {

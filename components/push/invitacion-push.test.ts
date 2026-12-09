@@ -1,3 +1,4 @@
+/** Pruebas del ofrecimiento y el descarte de la invitación push. */
 import { readFileSync } from "node:fs"
 import { fileURLToPath } from "node:url"
 import { describe, expect, it, vi } from "vitest"
@@ -5,7 +6,7 @@ import { describe, expect, it, vi } from "vitest"
 vi.mock("@/app/cuenta/push-actions", () => ({ obtenerEstadoPushAction: vi.fn(), actualizarPreferenciaPushAction: vi.fn() }))
 vi.mock("@/lib/push/cliente", () => ({}))
 
-import { DIAS_PARA_REOFRECER_PUSH, debeOfrecerPush, descarteVigente, rutaAdmiteAvisoPush } from "./invitacion-push"
+import { CLAVE_INVITACION_PUSH_DESCARTADA, DIAS_PARA_REOFRECER_PUSH, debeOfrecerPush, descarteVigente, recordarDescarteInvitacionPush, rutaAdmiteAvisoPush } from "./invitacion-push"
 
 const BASE = { disponible: true, soportado: true, suscripto: false, permiso: "default" as const, descartada: false }
 
@@ -39,6 +40,26 @@ describe("invitación después de crear un reporte", () => {
 describe("«Ahora no» vence y la invitación se vuelve a ofrecer", () => {
   const AHORA = Date.parse("2026-11-15T12:00:00Z")
   const DIA = 24 * 60 * 60 * 1000
+
+  it("«Ahora no» conserva la misma clave y fecha de descarte, y no pide permiso", () => {
+    const setItem = vi.fn()
+    const requestPermission = vi.fn()
+    vi.stubGlobal("window", { localStorage: { setItem } })
+    vi.stubGlobal("Notification", { requestPermission })
+    try {
+      const antes = Date.now()
+      recordarDescarteInvitacionPush()
+      expect(setItem).toHaveBeenCalledExactlyOnceWith("reporty:invitacion-push-descartada", expect.stringMatching(/^\d+$/))
+      const [clave, fecha] = setItem.mock.calls[0]
+      expect(clave).toBe(CLAVE_INVITACION_PUSH_DESCARTADA)
+      expect(Number(fecha)).toBeGreaterThanOrEqual(antes)
+      expect(descarteVigente(fecha, Number(fecha) + 14 * DIA - 1)).toBe(true)
+      expect(descarteVigente(fecha, Number(fecha) + 14 * DIA)).toBe(false)
+      expect(requestPermission).not.toHaveBeenCalled()
+    } finally {
+      vi.unstubAllGlobals()
+    }
+  })
 
   it("esconde la invitación durante los días de espera", () => {
     expect(DIAS_PARA_REOFRECER_PUSH).toBe(14)
