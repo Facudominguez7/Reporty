@@ -22,13 +22,16 @@ export function velocidadDeLectura(actual: LecturaParaVerificar, anterior: Lectu
   return distanciaEnMetros(anterior, actual) * 1000 / (actual.instante - anterior.instante)
 }
 
-/** Usa el mismo punto redondeado que recibe el RPC para acotar la distancia real. */
+/**
+ * Usa el mismo punto redondeado que recibe el RPC para acotar la distancia real.
+ * Sin velocidad conocida (ni del GPS ni estimada) no avisa: podría estar manejando.
+ */
 export function reporteVisibleParaVerificar(
   reporte: ReporteCercano,
   origen: PuntoGeografico,
   actual: LecturaParaVerificar | null,
 ): ReporteCercano | null {
-  if (!ubicacionAptaParaVerificar(actual) || (actual.velocidadMps ?? 0) > VELOCIDAD_MAXIMA_AVISO_MPS) return null
+  if (!ubicacionAptaParaVerificar(actual) || actual.velocidadMps === null || actual.velocidadMps > VELOCIDAD_MAXIMA_AVISO_MPS) return null
   const puntoConsultado = { lat: redondearCoordenada(origen.lat), lon: redondearCoordenada(origen.lon) }
   return reporte.metros + distanciaEnMetros(puntoConsultado, actual) <= DISTANCIA_AVISO_VERIFICAR_M ? reporte : null
 }
