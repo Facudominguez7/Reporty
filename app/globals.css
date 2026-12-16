@@ -5,6 +5,17 @@
 @import "leaflet.markercluster/dist/MarkerCluster.css";
 @import "leaflet.markercluster/dist/MarkerCluster.Default.css";
 
+/* Keep iOS Safari from zooming on field focus without disabling pinch zoom. */
+@media (pointer: coarse) {
+  :where(
+    input:not([type="hidden"], [type="checkbox"], [type="radio"], [type="button"], [type="submit"], [type="reset"], [type="image"], [type="file"], [type="range"], [type="color"]),
+    textarea,
+    select
+  ) {
+    font-size: max(1rem, 16px);
+  }
+}
+
 :root {
   --background: oklch(94.463% 0.00213 14.416);
   --foreground: oklch(0.19 0.01 95);
