@@ -26,10 +26,10 @@ describe("pet result navigation", () => {
   beforeEach(() => { mocks.states = []; mocks.index = 0; mocks.refs = []; mocks.refIndex = 0; mocks.push.mockReset() })
 
   it.each(["APPROVED", "PENDING", "REVIEW", "REJECTED"] as const)("redirects once when %s closes through the dialog or button", (moderation) => {
-    mocks.states[12] = moderation
-    mocks.states[13] = "Resultado"
-    mocks.states[14] = moderation === "APPROVED" ? { mascotaId: 1, pointsAwarded: 0 } : null
-    mocks.states[15] = true
+    mocks.states[11] = moderation
+    mocks.states[12] = "Resultado"
+    mocks.states[13] = moderation === "APPROVED" ? { mascotaId: 1, pointsAwarded: 0 } : null
+    mocks.states[14] = true
     const tree = FormularioMascota()
     const props = moderation === "APPROVED" ? find(tree, Dialog)[0] : find(tree, PetModerationDialog)[0]
     props.onOpenChange(true)

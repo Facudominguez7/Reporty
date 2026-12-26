@@ -34,5 +34,13 @@ describe("colas de reparaciones", () => {
     const html = renderToStaticMarkup(createElement(ColaEvidenciasValidadas, { validadas: [{ ...evidencia, confirmaciones: 3 }], umbral: 3 }))
     expect(html).toContain("Reparada")
     expect(html).toContain("Revertir reparación")
+    expect(html).toContain("3 de 3")
+  })
+
+  it("no muestra confirmaciones pendientes en una reparación aprobada sin llegar al umbral (#277)", () => {
+    const html = renderToStaticMarkup(createElement(ColaEvidenciasValidadas, { validadas: [{ ...evidencia, confirmaciones: 0 }], umbral: 3 }))
+    expect(html).toContain("Reparada")
+    expect(html).not.toContain("Confirmaciones")
+    expect(html).not.toContain("0 de 3")
   })
 })
