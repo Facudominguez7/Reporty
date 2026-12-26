@@ -37,7 +37,7 @@ describe("AvisoSenalNoExiste", () => {
     const html = render("vos_y_otros")
     expect(html).toContain("Vos y otros vecinos lo marcaron.")
     expect(html).toContain("Si se juntan suficientes votos, un administrador lo revisa.")
-    expect(html.replace(/<[^>]*>/g, "")).not.toMatch(/\d/)
+    expect(html).not.toMatch(/>[^<]*\d[^<]*</)
   })
 
   it("si solo votaste vos, confirma el voto", () => {
