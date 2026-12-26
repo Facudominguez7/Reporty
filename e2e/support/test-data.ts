@@ -25,7 +25,9 @@ export function uniqueTag() {
 /**
  * Deletes the rows that reference a report with `on delete restrict` and that the service role
  * cannot remove: those tables grant it read (and update) access only, so the test data would
- * outlive the test. Arithmetic identifiers keep the statement free of injected values.
+ * outlive the test. Incluye evidencias y verificaciones de reparación, y quita primero la cola de
+ * moderación porque referencia a la evidencia. Arithmetic identifiers keep the statement free of
+ * injected values.
  *
  * @param reportIds - Reports about to be deleted.
  */
@@ -38,6 +40,8 @@ function borrarFilasRestringidas(reportIds: number[]) {
     `delete from public.puntos_creacion_reporte where reporte_id in (${ids});`,
     `delete from public.reservas_moderacion where solicitud in (select id from public.moderacion_imagenes where reporte_id in (${ids}));`,
     `delete from public.moderacion_imagenes where reporte_id in (${ids});`,
+    `delete from public.verificaciones_reparacion where evidencia_id in (select id from public.evidencias_reparacion where reporte_id in (${ids}));`,
+    `delete from public.evidencias_reparacion where reporte_id in (${ids});`,
   ].join("\n")
 
   try {

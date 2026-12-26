@@ -1,11 +1,46 @@
 import { expect, test } from "./fixtures"
-import type { BrowserContext, Page } from "@playwright/test"
+import type { BrowserContext, Locator, Page } from "@playwright/test"
 import { signIn } from "./support/auth"
 import { adminClient, uniqueTag } from "./support/test-data"
 
 /** Espera el compositor inline de aportes dentro de la actividad. */
 async function abrirCompositor(page: Page) {
   await page.getByRole("combobox", { name: "¿Qué novedad tenés?" }).waitFor()
+}
+
+/**
+ * Desplaza un control al centro de la ventana antes de hacer clic, para que la navegación fija
+ * inferior y el aviso flotante de reparación no intercepten el puntero.
+ *
+ * @param page - Página con la ficha o el panel.
+ * @param locator - Control a accionar.
+ */
+async function clickEnCentro(page: Page, locator: Locator) {
+  // El aviso de primera visita vive sobre el botón flotante; se descarta si está a la vista.
+  const entendido = page.getByRole("button", { name: "Entendido", exact: true })
+  if (await entendido.isVisible().catch(() => false)) await entendido.click({ timeout: 500 }).catch(() => {})
+  await expect(locator).toBeEnabled()
+  await locator.evaluate((elemento) => elemento.scrollIntoView({ block: "center", behavior: "instant" }))
+  await page.evaluate(() => new Promise<void>((resolve) => {
+    requestAnimationFrame(() => requestAnimationFrame(() => resolve()))
+  }))
+  await locator.click()
+}
+
+/** Dibuja en el navegador una foto liviana para las pruebas de evidencia. */
+async function fotoEvidencia(page: Page) {
+  const base64 = await page.evaluate(() => {
+    const canvas = document.createElement("canvas")
+    canvas.width = 800
+    canvas.height = 600
+    const context = canvas.getContext("2d")!
+    context.fillStyle = "#5b6b4a"
+    context.fillRect(0, 0, canvas.width, canvas.height)
+    context.fillStyle = "#8a8f86"
+    context.fillRect(120, 120, 560, 360)
+    return canvas.toDataURL("image/jpeg", 0.9).split(",")[1]
+  })
+  return { name: "reparacion.jpg", mimeType: "image/jpeg", buffer: Buffer.from(base64, "base64") }
 }
 
 type CapturedEmail = { to: string[]; subject: string; text: string; html: string }
@@ -24,15 +59,32 @@ async function notification(to: string, subject: string): Promise<CapturedEmail>
 }
 
 test.describe("community", () => {
-  test("visitors are directed to sign in from either vote", async ({ page, testData }) => {
+  test("visitors can verify without an account and are directed to sign in for «No existe»", async ({ page, testData }) => {
     const owner = await testData.createUser()
     const report = await testData.createReport(owner)
-    for (const name of ["Reparado", "No existe"]) {
-      await page.goto(`/reportes/${report.id}`)
-      const controls = page.getByRole("group", { name: "Votar sobre el reporte" })
-      await controls.getByRole("button", { name, exact: true }).click()
-      await expect(page).toHaveURL(new RegExp(`/auth\\?next=(?:%2F|/)reportes(?:%2F|/)${report.id}`))
-    }
+    await page.goto(`/reportes/${report.id}`)
+
+    const verificacion = page.getByRole("region", { name: "Verificación del problema" })
+    await expect(verificacion.getByRole("button", { name: "Sigue igual", exact: true })).toBeVisible()
+    await expect(verificacion.getByRole("button", { name: "Está reparado", exact: true })).toBeVisible()
+    await verificacion.getByRole("button", { name: "Sigue igual", exact: true }).click()
+    await expect(verificacion.getByText("1 vecino dice que sigue igual", { exact: true })).toBeVisible()
+    await expect(verificacion.getByRole("button", { name: "Deshacer", exact: true })).toBeVisible()
+    await expect(page).toHaveURL(new RegExp(`/reportes/${report.id}$`))
+
+    // Sin cuenta «Está reparado» es un aviso de un toque; la foto pide iniciar sesión.
+    await verificacion.getByRole("button", { name: "Está reparado", exact: true }).click()
+    await expect(verificacion.getByText("1 vecino dice que está reparado", { exact: true })).toBeVisible()
+    const invitacion = page.getByRole("link", { name: /¿Tenés una foto\?/ })
+    await expect(invitacion).toHaveAttribute(
+      "href",
+      `/auth?next=${encodeURIComponent(`/reportes/${report.id}?accion=reparado`)}`,
+    )
+
+    await page.goto(`/reportes/${report.id}`)
+    const acciones = page.getByRole("group", { name: "Acciones sobre el reporte" })
+    await clickEnCentro(page, acciones.getByRole("button", { name: "No existe", exact: true }))
+    await expect(page).toHaveURL(new RegExp(`/auth\\?next=(?:%2F|/)reportes(?:%2F|/)${report.id}`))
   })
 
   test("a citizen comments and the report owner receives the notification", async ({ page, testData }) => {
@@ -44,8 +96,13 @@ test.describe("community", () => {
     await page.goto(`/reportes/${report.id}`)
     await abrirCompositor(page)
     const contribution = page.getByRole("combobox", { name: "¿Qué novedad tenés?" })
-    await contribution.selectOption("problema_sigue_igual")
-    await page.getByRole("button", { name: "Publicar", exact: true }).click()
+    const publish = page.getByRole("button", { name: "Publicar", exact: true })
+    // La selección se repite si ocurrió antes de que React hidratara el compositor.
+    await expect(async () => {
+      await contribution.selectOption("problema_sigue_igual")
+      await expect(publish).toBeEnabled({ timeout: 1_000 })
+    }).toPass({ timeout: 15_000 })
+    await clickEnCentro(page, publish)
     await page.getByRole("alertdialog").getByRole("button", { name: "Publicar actualización" }).click()
     await expect(page.getByRole("alertdialog")).toBeHidden()
     // El compositor inline se limpia y permanece disponible tras publicar.
@@ -77,10 +134,12 @@ test.describe("community", () => {
     await expect(activityCard.getByText("Aún no hay actividad", { exact: true })).toBeVisible()
     await expect(activityCard.getByRole("combobox", { name: "¿Qué novedad tenés?" })).toBeVisible()
 
-    await expect(page.getByRole("button", { name: "Acciones de reparación" })).toHaveCount(0)
+    // El control flotante de reparación vive fuera de la tarjeta de actividad.
+    await expect(page.getByRole("button", { name: "Acciones de reparación" })).toHaveCount(1)
+    await expect(activityCard.getByRole("button", { name: "Acciones de reparación" })).toHaveCount(0)
   })
 
-  test("un ciudadano cambia su voto y conserva una sola recompensa", async ({ page, testData }) => {
+  test("un ciudadano vota «No existe» y conserva una sola recompensa", async ({ page, testData }) => {
     const autor = await testData.createUser()
     const ciudadano = await testData.createUser()
     const reporte = await testData.createReport(autor)
@@ -94,120 +153,106 @@ test.describe("community", () => {
     const saldoInicial = await puntos()
     await signIn(page, ciudadano)
     await page.goto(`/reportes/${reporte.id}`)
-    const controles = page.getByRole("group", { name: "Votar sobre el reporte" })
+    const controles = page.getByRole("group", { name: "Acciones sobre el reporte" })
     const noExiste = controles.getByRole("button", { name: /^No existe/ })
-    const reparado = controles.getByRole("button", { name: /^Reparado/ })
 
     await expect(noExiste).toHaveText("No existe")
-    await expect(reparado).toHaveText("Reparado")
     await expect(noExiste).toHaveAttribute("aria-pressed", "false")
-    await noExiste.click()
+    await clickEnCentro(page, noExiste)
     await page.getByRole("alertdialog").getByRole("button", { name: "Confirmar Voto" }).click()
     await expect(noExiste).toHaveText("No existe · Tu voto")
     await expect(noExiste).toHaveAttribute("aria-pressed", "true")
-    await expect(reparado).toHaveText("Reparado")
+    await expect(noExiste).toBeDisabled()
     await expect.poll(puntos).toBe(saldoInicial + 1)
 
     await page.reload()
     await expect(noExiste).toHaveText("No existe · Tu voto")
     await expect(noExiste).toHaveAttribute("aria-pressed", "true")
-    await expect(reparado).toBeEnabled()
-    await reparado.click()
-    const dialogo = page.getByRole("alertdialog")
-    await expect(dialogo.getByText("Cambiar tu voto no suma puntos adicionales.")).toBeVisible()
-    await dialogo.getByRole("button", { name: "Confirmar Voto" }).click()
-    await expect(reparado).toHaveText("Reparado · Tu voto")
-    await expect(reparado).toHaveAttribute("aria-pressed", "true")
-    await expect(noExiste).toHaveText("No existe")
-    await expect(noExiste).toBeEnabled()
-    await expect.poll(puntos).toBe(saldoInicial + 1)
-
-    await page.reload()
-    await expect(reparado).toHaveText("Reparado · Tu voto")
-    await expect(reparado).toHaveAttribute("aria-pressed", "true")
-    await expect(noExiste).toHaveText("No existe")
+    await expect(noExiste).toBeDisabled()
     expect(await puntos()).toBe(saldoInicial + 1)
   })
 
-  test("the report owner and four citizens vote repaired before the report closes", async ({ browser, page, testData }) => {
+  test("la evidencia de una reparación se modera y se valida con tres confirmaciones", async ({ browser, page, testData }) => {
     const owner = await testData.createUser()
-    const voters = await Promise.all(Array.from({ length: 4 }, () => testData.createUser()))
+    const autorEvidencia = await testData.createUser()
+    const confirmadores = await Promise.all(Array.from({ length: 3 }, () => testData.createUser()))
+    const admin = await testData.createUser()
+    // Only elevate this disposable local user, never a pre-existing profile.
+    const { data, error } = await adminClient().from("profiles").update({ rol_id: 1 }).eq("id", admin.id).select("rol_id").single()
+    expect(error).toBeNull()
+    expect(data?.rol_id).toBe(1)
     const report = await testData.createReport(owner)
     const contexts: BrowserContext[] = []
     const baseURL = "http://127.0.0.1:3100"
 
     try {
-      await signIn(page, owner)
+      // Una cuenta ajena informa la reparación con foto y frase del catálogo cerrado.
+      await signIn(page, autorEvidencia)
       await page.goto(`/reportes/${report.id}`)
-      const detailsCard = page.locator('[data-slot="card"]').filter({ has: page.getByText(report.titulo, { exact: true }) }).first()
-      const repairedButton = page.getByRole("button", { name: /^Reparado(?: · Tu voto)?$/ })
-      await expect(detailsCard.getByRole("button", { name: /^Reparado(?: · Tu voto)?$/ })).toHaveCount(1)
-      await expect(detailsCard.getByRole("button", { name: /^No existe(?: · Tu voto)?$/ })).toHaveCount(0)
-      await expect(detailsCard.getByRole("button", { name: "Avisar resuelto", exact: true })).toHaveCount(0)
-      await expect(page.getByText("¿Qué pasó con este reporte?", { exact: true })).toHaveCount(0)
-      await expect(detailsCard.locator("hr")).toHaveCount(1)
-      await expect(repairedButton).toHaveClass(/bg-primary/)
-      await expect(repairedButton).toHaveText("Reparado")
-      const voteRow = repairedButton.locator("xpath=..")
-      const voteRowBounds = await voteRow.boundingBox()
-      const repairedBounds = await repairedButton.boundingBox()
-      if (!voteRowBounds || !repairedBounds) throw new Error("Owner vote control is not laid out")
-      expect(repairedBounds.x).toBeCloseTo(voteRowBounds.x, 0)
-      expect(repairedBounds.x + repairedBounds.width).toBeCloseTo(voteRowBounds.x + voteRowBounds.width, 0)
+      await page.getByRole("region", { name: "Verificación del problema" })
+        .getByRole("button", { name: "Está reparado", exact: true }).click()
+      await page.locator("#evidencia-foto-camara").setInputFiles(await fotoEvidencia(page))
+      await page.getByLabel("¿Qué se arregló?").selectOption("taparon_el_bache_con_asfalto_nuevo")
+      await clickEnCentro(page, page.getByRole("button", { name: "Enviar evidencia", exact: true }))
+      await page.getByRole("button", { name: "Confirmar envío", exact: true }).click()
+      await expect(page.getByText("Evidencia enviada", { exact: true })).toBeVisible({ timeout: 30_000 })
+      const service = adminClient()
+      let estadoEvidencia: string | null = null
+      await expect.poll(async () => {
+        const { data, error } = await service.from("evidencias_reparacion").select("estado")
+          .eq("reporte_id", report.id).maybeSingle()
+        if (error) throw error
+        estadoEvidencia = data?.estado ?? null
+        return estadoEvidencia
+      }, { timeout: 30_000 }).not.toBeNull()
+      const cerrarEvidencia = page.getByRole("button", { name: "Cerrar la hoja de reparación" })
+      if (await cerrarEvidencia.isVisible()) await cerrarEvidencia.click()
+      // S2: subir la foto no cambia el estado del reporte.
+      await expect(page.getByText("Estado: Pendiente", { exact: true })).toBeVisible()
 
-      await repairedButton.click()
-      const voteDialog = page.getByRole("alertdialog")
-      await expect(voteDialog.getByText(/Si cinco usuarios coinciden/)).toHaveCount(0)
-      await expect(voteDialog.getByText(/Al llegar a 5 votos/)).toHaveCount(0)
-      await expect(voteDialog.getByText(/El admin revisará el reporte/)).toHaveCount(0)
-      await voteDialog.getByRole("button", { name: "Cancelar" }).click()
-      await repairedButton.click()
-      await page.getByRole("alertdialog").getByRole("button", { name: "Confirmar Voto" }).click()
-      await expect(page.getByText("Pendiente", { exact: true })).toBeVisible()
-      await expect(repairedButton).toHaveText("Reparado · Tu voto")
-      await expect(repairedButton).toBeDisabled()
+      // Si la moderación la dejó privada, se aprueba desde la cola existente; si ya se
+      // publicó automáticamente, sigue el mismo camino de verificación comunitaria.
+      if (estadoEvidencia === "informada") {
+        const adminContext = await browser.newContext({ baseURL, locale: "es-AR" })
+        contexts.push(adminContext)
+        const adminPage = await adminContext.newPage()
+        await signIn(adminPage, admin)
+        await adminPage.goto("/admin/moderacion")
+        const moderationCard = adminPage.locator('[data-slot="card"]')
+          .filter({ has: adminPage.getByRole("link", { name: `Reporte #${report.id}`, exact: true }) })
+          .first()
+        await expect(moderationCard).toBeVisible()
+        await moderationCard.getByRole("button", { name: "Aprobar y publicar", exact: true }).click()
+        await expect(moderationCard.getByText("Publicada", { exact: true })).toBeVisible({ timeout: 15_000 })
+      }
+      await expect.poll(async () => {
+        const { data, error } = await service.from("evidencias_reparacion").select("estado")
+          .eq("reporte_id", report.id).maybeSingle()
+        if (error) throw error
+        return data?.estado ?? null
+      }, { timeout: 15_000 }).toBe("en_verificacion")
 
-      for (let voteCount = 2; voteCount <= 5; voteCount++) {
+      // Tres cuentas independientes confirman y la tercera cierra el reporte como Reparado.
+      for (let indice = 0; indice < confirmadores.length; indice++) {
         const context = await browser.newContext({ baseURL, locale: "es-AR" })
         contexts.push(context)
         const voterPage = await context.newPage()
-        await signIn(voterPage, voters[voteCount - 2])
+        await signIn(voterPage, confirmadores[indice])
         await voterPage.goto(`/reportes/${report.id}`)
-        const repairedVoteButton = voterPage.getByRole("button", { name: /^Reparado(?: · Tu voto)?$/ })
-        const notExistsButton = voterPage.getByRole("button", { name: /^No existe(?: · Tu voto)?$/ })
-        await expect(repairedVoteButton).toHaveText("Reparado")
-        await expect(notExistsButton).toHaveText("No existe")
-
-        if (voteCount === 2) {
-          await expect(notExistsButton).toHaveClass(/bg-destructive/)
-          await notExistsButton.click()
-          const noExistsDialog = voterPage.getByRole("alertdialog")
-          await expect(noExistsDialog.getByText(/Si cinco usuarios coinciden/)).toHaveCount(0)
-          await expect(noExistsDialog.getByText(/El admin revisará el reporte/)).toHaveCount(0)
-          await noExistsDialog.getByRole("button", { name: "Cancelar" }).click()
-
-          const voterVoteRow = repairedVoteButton.locator("xpath=..")
-          const voterVoteRowBounds = await voterVoteRow.boundingBox()
-          const repairedVoterBounds = await repairedVoteButton.boundingBox()
-          const noExistsBounds = await notExistsButton.boundingBox()
-          if (!voterVoteRowBounds || !repairedVoterBounds || !noExistsBounds) throw new Error("Community vote controls are not laid out")
-          expect(repairedVoterBounds.x).toBeCloseTo(voterVoteRowBounds.x, 0)
-          expect(noExistsBounds.x + noExistsBounds.width).toBeCloseTo(voterVoteRowBounds.x + voterVoteRowBounds.width, 0)
-          expect(repairedVoterBounds.width).toBeCloseTo(noExistsBounds.width, 0)
-        }
-
-        await repairedVoteButton.click()
-        await voterPage.getByRole("alertdialog").getByRole("button", { name: "Confirmar Voto" }).click()
-
-        if (voteCount < 5) {
-          await expect(voterPage.getByText("Pendiente", { exact: true })).toBeVisible()
-          await expect(repairedVoteButton).toHaveText("Reparado · Tu voto")
-          await expect(repairedVoteButton).toBeDisabled()
+        await expect(voterPage.getByText(`En verificación · ${indice} de 3 confirmaciones`, { exact: true })).toBeVisible()
+        await voterPage.getByRole("button", { name: "Ver la evidencia", exact: true }).click()
+        await expect(voterPage.getByText("En verificación", { exact: true }).last()).toBeVisible()
+        await voterPage.getByRole("button", { name: "Confirmar reparación", exact: true }).click()
+        if (indice < confirmadores.length - 1) {
+          await expect(voterPage.getByRole("progressbar", { name: "Confirmaciones de la reparación" }))
+            .toHaveAttribute("aria-valuenow", String(indice + 1))
         } else {
-          await expect(voterPage.getByText("Reparado", { exact: true })).toBeVisible()
-          await expect(voterPage.getByRole("button", { name: /^(Reparado|No existe)/ })).toHaveCount(0)
+          await expect(voterPage.getByText("Estado: Reparado", { exact: true })).toBeVisible({ timeout: 15_000 })
+          await expect(voterPage.getByRole("progressbar", { name: "Confirmaciones de la reparación" })).toHaveCount(0)
+          const cerrar = voterPage.getByRole("button", { name: "Cerrar la hoja de reparación" })
+          if (await cerrar.isVisible()) await cerrar.click()
           await voterPage.reload()
-          await expect(voterPage.getByText("Reparado", { exact: true })).toBeVisible()
+          await expect(voterPage.getByText("Estado: Reparado", { exact: true })).toBeVisible()
         }
       }
     } finally {
@@ -215,11 +260,12 @@ test.describe("community", () => {
     }
 
     const email = await notification(owner.email, `Tu reporte "${report.titulo}" cambió de estado`)
+    expect(email.to).toEqual([owner.email])
     expect(email.text).toContain("Reparado")
     expect(email.text).toContain(`/reportes/${report.id}`)
   })
 
-  test("vote confirmation dialogs explain points and remain accessible", async ({ page, testData }) => {
+  test("the «No existe» vote confirmation explains points and remains accessible", async ({ page, testData }) => {
     const owner = await testData.createUser()
     const voter = await testData.createUser()
     const report = await testData.createReport(owner)
@@ -230,22 +276,11 @@ test.describe("community", () => {
 
     await signIn(page, voter)
     await page.goto(`/reportes/${report.id}`)
-    const detailsCard = page.locator('[data-slot="card"]').filter({ has: page.getByText(report.titulo, { exact: true }) }).first()
-    const repairedButton = detailsCard.getByRole("button", { name: /^Reparado(?: · Tu voto)?$/ })
-    const noExistsButton = detailsCard.getByRole("button", { name: /^No existe(?: · Tu voto)?$/ })
+    await expect(page.getByRole("button", { name: /^Reparado(?: · Tu voto)?$/ })).toHaveCount(0)
+    const noExistsButton = page.getByRole("group", { name: "Acciones sobre el reporte" })
+      .getByRole("button", { name: /^No existe(?: · Tu voto)?$/ })
 
-    await repairedButton.click()
-    const repairedDialog = page.getByRole("alertdialog")
-    await expect(repairedDialog).toBeVisible()
-    const repairedPointMessage = await repairedDialog.getByText("Tu primer voto sumará 1 punto.", { exact: true }).count()
-    const repairedDescriptionId = await repairedDialog.getAttribute("aria-describedby")
-    const repairedDescriptionTargetCount = repairedDescriptionId
-      ? await page.locator(`[id="${repairedDescriptionId}"]`).count()
-      : 0
-    const repairedHasDescription = repairedDescriptionTargetCount > 0
-    await repairedDialog.getByRole("button", { name: "Cancelar" }).click()
-
-    await noExistsButton.click()
+    await clickEnCentro(page, noExistsButton)
     const noExistsDialog = page.getByRole("alertdialog")
     await expect(noExistsDialog).toBeVisible()
     const noExistsPointMessage = await noExistsDialog.getByText("Tu primer voto sumará 1 punto.", { exact: true }).count()
@@ -256,10 +291,8 @@ test.describe("community", () => {
     const noExistsHasDescription = noExistsDescriptionTargetCount > 0
     await noExistsDialog.getByRole("button", { name: "Cancelar" }).click()
 
-    expect({ repairedPointMessage, noExistsPointMessage, repairedHasDescription, noExistsHasDescription, accessibilityWarnings }).toEqual({
-      repairedPointMessage: 1,
+    expect({ noExistsPointMessage, noExistsHasDescription, accessibilityWarnings }).toEqual({
       noExistsPointMessage: 1,
-      repairedHasDescription: true,
       noExistsHasDescription: true,
       accessibilityWarnings: [],
     })
@@ -276,17 +309,16 @@ test.describe("community", () => {
     const description = `Reparación verificada ${uniqueTag()}`
     await signIn(page, admin)
     await page.goto(`/reportes/${report.id}`)
-    await page.getByRole("button", { name: "Abrir herramientas de administrador" }).click()
-    const panel = page.getByRole("dialog", { name: "Panel de Administrador" })
-    await panel.getByRole("combobox").click()
+    await page.getByRole("button", { name: "Editar reporte", exact: true }).click()
+    await page.getByRole("combobox", { name: "Estado del reporte", exact: true }).click()
     await page.getByRole("option", { name: "Reparado", exact: true }).click()
-    await panel.getByPlaceholder("Descripción del cambio (opcional)").fill(description)
-    await panel.getByRole("button", { name: "Actualizar Estado", exact: true }).click()
-    await page.getByRole("alertdialog").getByRole("button", { name: "Confirmar Cambio" }).click()
-    await expect(page.getByText("Estado actualizado exitosamente")).toBeVisible()
-    await expect(page.getByRole("main").getByText("Reparado", { exact: true })).toBeVisible()
+    await expect(page.getByPlaceholder("Comentario del cambio (opcional)")).toBeVisible()
+    await page.getByPlaceholder("Comentario del cambio (opcional)").fill(description)
+    await clickEnCentro(page, page.getByRole("button", { name: "Guardar cambios", exact: true }))
+    await expect(page.getByText("Cambios guardados", { exact: true })).toBeVisible()
+    await expect(page.getByText("Estado: Reparado", { exact: true })).toBeVisible()
     await page.reload()
-    await expect(page.getByRole("main").getByText("Reparado", { exact: true })).toBeVisible()
+    await expect(page.getByText("Estado: Reparado", { exact: true })).toBeVisible()
     const email = await notification(owner.email, `Tu reporte "${report.titulo}" cambió de estado`)
     expect(email.to).toEqual([owner.email])
     expect(email.text).toContain("Reparado")

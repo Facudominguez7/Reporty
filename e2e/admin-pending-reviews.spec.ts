@@ -55,7 +55,7 @@ test("admin reviews photo and report queues with one combined pending badge", as
     await expect(page.getByText("No hay reportes pendientes de revisión.", { exact: true })).toBeVisible()
 
     await page.goto(`/reportes/${report.id}`)
-    await expect(page.getByText("Rechazado", { exact: true })).toBeVisible()
+    await expect(page.getByText("Estado: Rechazado", { exact: true })).toBeVisible()
     await page.goto("/admin")
     await expect(page.getByRole("navigation", { name: "Navegación de administración", exact: true })
       .getByLabel(`${(count ?? 0) + 1} revisiones pendientes`)).toBeVisible()

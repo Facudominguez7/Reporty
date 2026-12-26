@@ -53,6 +53,21 @@ async function fillReportForm(page: Page, titulo: string) {
   await expect(page.getByText(/Ubicación seleccionada:/)).toBeVisible()
 }
 
+/**
+ * Responde el aviso de reporte parecido cuando aparece: el centro del mapa local ya tiene
+ * reportes abiertos y el formulario exige decidir si es el mismo o uno distinto antes de enviar.
+ *
+ * @param page - Página del formulario de reporte.
+ */
+async function resolverDuplicado(page: Page) {
+  const otro = page.getByRole("button", { name: "Es otro problema" })
+  await otro.waitFor({ state: "visible", timeout: 3_000 }).catch(() => {})
+  if (!(await otro.isVisible())) return
+  await otro.click()
+  await page.getByRole("alertdialog").getByRole("button", { name: "Sí, es otro problema" }).click()
+  await expect(page.getByText("Lo vas a publicar como un problema distinto.")).toBeVisible()
+}
+
 async function submitReport(page: Page) {
   await page.getByRole("button", { name: "Enviar Reporte" }).click()
   await page.getByRole("alertdialog").getByRole("button", { name: "Confirmar y Enviar" }).click()
@@ -67,6 +82,7 @@ test.describe("reports", () => {
 
     await page.goto("/reportes/nuevo")
     await fillReportForm(page, titulo)
+    await resolverDuplicado(page)
     const photo = await heavyPhoto(page)
     expect(photo.buffer.byteLength).toBeGreaterThan(1024 * 1024)
     await page.locator("#images").setInputFiles(photo)
@@ -102,6 +118,7 @@ test.describe("reports", () => {
     await submitAuth(page, "Continuar como invitado")
     await expect(page).toHaveURL(/\/reportes\/nuevo$/)
     await fillReportForm(page, titulo)
+    await resolverDuplicado(page)
     await page.locator("#images").setInputFiles(await heavyPhoto(page))
     await expect(page.getByAltText("Preview 1")).toBeVisible({ timeout: 30_000 })
     await submitReport(page)
@@ -109,7 +126,7 @@ test.describe("reports", () => {
     await expect(page.getByText("Reportaste como invitado.", { exact: false })).toBeVisible()
     const reporte = await testData.trackReportByTitle(titulo)
 
-    await expect(page.getByText("¿Querés avisar a la institución responsable?")).toBeVisible()
+    await expect(page.getByText("¿Querés avisar a la Defensoría del Pueblo?")).toBeVisible()
     await expect(page.getByRole("link", { name: "Ver mis reportes" })).toHaveCount(0)
     await page.getByRole("button", { name: "No, gracias" }).click()
     await expect(page.getByRole("status").getByText("No se envió ningún correo.")).toBeVisible()
