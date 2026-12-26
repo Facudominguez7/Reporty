@@ -186,6 +186,12 @@ function MapaPorZona({ contenidoInicial, filtros, mascotas, layer, focoReporte, 
   )
 }
 
+/**
+ * Renderiza el mapa interactivo con sus capas, controles, avisos y enlaces legales.
+ *
+ * @param props - Contenido inicial por zona, filtros disponibles y capa con la que abre.
+ * @returns La pantalla completa del mapa.
+ */
 export function MapaClient({ contenidoInicial, mascotas, categorias, estados, prioridades, error, petError, capaInicial = "reportes", focoReporte = null }: MapaClientProps) {
   // The map tiles are the largest paint of this page. Rendering this hint during SSR
   // puts it in the document head, so the tile connection opens while the map code downloads.
@@ -308,8 +314,8 @@ export function MapaClient({ contenidoInicial, mascotas, categorias, estados, pr
       )}
 
       {/* Reporty no tiene footer: los términos quedan visibles sobre la navegación. */}
-      <p className="vidrio-liquido absolute bottom-[calc(var(--bottom-nav-space)+0.25rem)] left-3 z-10 rounded-full border px-2 text-[0.7rem] leading-5 sm:left-5">
-        <Link href="/terminos" className="underline-offset-4 hover:underline">Términos y condiciones</Link>
+      <p className="absolute bottom-[calc(var(--bottom-nav-space)+0.125rem)] left-3 z-10 flex rounded-full border border-border bg-[color-mix(in_oklab,var(--card)_92%,transparent)] px-2 text-[0.7rem] leading-5 sm:left-5">
+        <Link href="/terminos" className="inline-flex min-h-6 items-center underline-offset-4 hover:underline">Términos y condiciones</Link>
       </p>
       </div>
     </Drawer>

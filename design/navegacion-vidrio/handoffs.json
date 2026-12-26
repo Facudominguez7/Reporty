@@ -1,0 +1,15 @@
+{
+  "version": 1,
+  "chosen": "02-capsula-y-crear-aparte.html",
+  "handoffs": {
+    "02-capsula-y-crear-aparte.html": {
+      "status": "in_progress",
+      "queued": false,
+      "sentAt": "2026-12-26T15:58:45.224Z",
+      "startedAt": "2026-12-26T15:58:55.001Z",
+      "implementedAt": null,
+      "feature": "odd/tasks/liquid-glass-hig.md",
+      "note": "Implementando la barra y las correcciones del vidrio en la rama feat/liquid-glass-hig"
+    }
+  }
+}

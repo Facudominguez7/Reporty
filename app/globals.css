@@ -102,7 +102,7 @@
   --elevation-soft: 0 10px 30px color-mix(in oklab, var(--foreground) 12%, transparent);
   --card-shadow: 7px 7px 12px color-mix(in oklab, var(--foreground) 20%, transparent);
 
-  --bottom-nav-space: calc(4rem + env(safe-area-inset-bottom));
+  --bottom-nav-space: calc(4rem + max(0.75rem, env(safe-area-inset-bottom)));
   --map-background: url("/mapas/mapaMobile.webp");
 
 }
@@ -145,7 +145,7 @@
   }
 
   html {
-    background: var(--secondary);
+    background: var(--background);
   }
 
   @media (prefers-reduced-motion: no-preference) {
@@ -171,16 +171,6 @@
     z-index: 50;
     pointer-events: none;
     background: var(--secondary);
-  }
-
-  nav[aria-label="Navegación principal"]::after {
-    content: "";
-    position: absolute;
-    inset-inline: 0;
-    bottom: 0;
-    height: env(safe-area-inset-bottom);
-    background: var(--secondary);
-    pointer-events: none;
   }
 
   ::selection {
@@ -263,6 +253,23 @@ body:not(:has(.admin-workspace)),
   body:has([data-vaul-drawer-visible="true"]) nav[aria-label="Navegación principal"] {
     pointer-events: none;
     visibility: hidden;
+  }
+
+  /* Degradado suave debajo de la barra de vidrio, fuera del mapa. */
+  .difuminado-barra {
+    position: fixed;
+    inset-inline: 0;
+    bottom: 0;
+    /* Sobre el contenido y debajo del encabezado, los diálogos y los avisos. */
+    z-index: 30;
+    height: 7.875rem;
+    pointer-events: none;
+    background: linear-gradient(
+      to bottom,
+      transparent 0%,
+      color-mix(in oklab, var(--background) 30%, transparent) 55%,
+      color-mix(in oklab, var(--background) 62%, transparent) 100%
+    );
   }
 
   .auth-shell {
@@ -832,6 +839,62 @@ body:not(:has(.admin-workspace)),
     .vidrio-liquido {
       border-color: CanvasText !important;
     }
+  }
+
+  /* Respuesta al toque: luz siempre, escala solo si se permite movimiento. */
+  :is(button, a).vidrio-liquido:active,
+  .vidrio-liquido[role="group"] :is(button, a):active,
+  .nav-enlace-vidrio:active,
+  .boton-crear-nav:active {
+    filter: brightness(0.96);
+  }
+
+  .nav-enlace-vidrio,
+  .boton-crear-nav {
+    transition: filter 120ms ease;
+  }
+
+  @media (prefers-reduced-motion: no-preference) {
+    :is(button, a).vidrio-liquido:active,
+    .vidrio-liquido[role="group"] :is(button, a):active,
+    .nav-enlace-vidrio:active,
+    .boton-crear-nav:active {
+      transform: scale(0.95);
+    }
+
+    .nav-enlace-vidrio,
+    .boton-crear-nav {
+      transition: transform 120ms ease, filter 120ms ease;
+    }
+  }
+}
+
+/* Color y relieve del botón Crear de la barra inferior; el tamaño va en `header-client.tsx`. */
+.boton-crear-nav {
+  border: 1px solid color-mix(in oklab, var(--primary) 70%, white);
+  background: color-mix(in oklab, var(--primary) 90%, var(--foreground));
+  box-shadow:
+    0 10px 24px -8px color-mix(in oklab, var(--primary) 55%, var(--foreground)),
+    inset 0 1px 0 color-mix(in oklab, white 22%, transparent);
+}
+
+/* La atribución de OpenStreetMap es obligatoria: va sobre la barra, a la altura de los términos. */
+.mapa-vidrio .leaflet-bottom.leaflet-right {
+  bottom: calc(var(--bottom-nav-space) + 0.25rem);
+  right: 0.75rem;
+}
+
+.mapa-vidrio .leaflet-control-attribution {
+  padding: 0 0.5rem;
+  border-radius: var(--radius-pill);
+  background: color-mix(in oklab, var(--card) 92%, transparent);
+  font-size: 0.625rem;
+  line-height: 1.5rem;
+}
+
+@media (min-width: 40rem) {
+  .mapa-vidrio .leaflet-bottom.leaflet-right {
+    right: 1.25rem;
   }
 }
 

@@ -83,7 +83,7 @@ export function MapContainer({ reports, mascotas = SIN_MASCOTAS, layer = "report
       />
 
       {showLegend && layer === "reportes" && (
-        <aside aria-label="Leyenda del mapa" className="vidrio-liquido vidrio-lectura absolute bottom-[calc(var(--bottom-nav-space)+1.75rem)] left-3 z-10 rounded-[1.125rem] border px-3 py-2 text-xs font-medium leading-4 sm:left-5">
+        <aside aria-label="Leyenda del mapa" className="absolute bottom-[calc(var(--bottom-nav-space)+1.75rem)] left-3 z-10 rounded-[1.125rem] border border-border bg-[color-mix(in_oklab,var(--card)_94%,transparent)] px-3 py-2 text-xs font-medium leading-4 shadow-[var(--elevation-soft)] sm:left-5">
           <div className="flex items-center gap-1.5">
             <p className="font-bold">Prioridad</p>
             <ul className="flex gap-1.5">

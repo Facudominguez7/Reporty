@@ -47,7 +47,7 @@ export function HowToUseDialog({ layer, className, abierto, onCambiarAbierto }: 
           type="button"
           variant="liquid-glass"
           size="sm"
-          className={cn("size-9 p-0 gap-1.5 sm:size-auto sm:px-3.5", className)}
+          className={cn("size-11 p-0 gap-1.5 sm:size-auto sm:px-3.5", className)}
         >
           <CircleHelp className="size-4" aria-hidden="true" />
           <span className="hidden sm:inline">Cómo usar</span>

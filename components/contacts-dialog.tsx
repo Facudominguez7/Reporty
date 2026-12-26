@@ -79,7 +79,7 @@ export function ContactsDialog({ abierto, onCambiarAbierto }: { abierto?: boolea
   return (
     <Dialog open={open} onOpenChange={(nextOpen) => { setResult(null); setAbiertoPropio(nextOpen); onCambiarAbierto?.(nextOpen) }}>
       {abierto === undefined && <DialogTrigger asChild>
-        <Button variant="liquid-glass" size="sm" className="size-9 p-0 gap-1.5 sm:size-auto sm:px-3.5">
+        <Button variant="liquid-glass" size="sm" className="size-11 p-0 gap-1.5 sm:size-auto sm:px-3.5">
           <Phone className="size-4" aria-hidden="true" />
           <span className="hidden sm:inline">Contactos</span>
           <span className="sr-only sm:hidden">Contactos</span>
