@@ -174,6 +174,29 @@ describe("service worker de Reporty", () => {
     expect(await respuesta!.text()).toBe("precache:/offline.html")
   })
 
+  it("la página offline nunca se devuelve marcada como redirigida: Chrome la rechazaría", async () => {
+    const sw = cargarServiceWorker(red)
+    await sw.despacharCicloDeVida("install")
+    // Cloudflare redirige /offline.html a /offline y la caché conserva esa marca.
+    const [cache] = sw.cachesAbiertas.values()
+    cache.match = async () => Object.defineProperty(new Response("offline", { headers: { "content-type": "text/html" } }), "redirected", { value: true })
+    red.mockRejectedValue(new TypeError("Failed to fetch"))
+
+    const respuesta = await sw.despacharFetch(navegacion("/mapa"))
+
+    expect(respuesta!.redirected).toBe(false)
+    expect(respuesta!.status).toBe(200)
+    expect(respuesta!.headers.get("content-type")).toBe("text/html")
+    expect(await respuesta!.text()).toBe("offline")
+  })
+
+  it("la página offline no pide nada a la red", () => {
+    const html = readFileSync(new URL("../../public/offline.html", import.meta.url), "utf8")
+
+    expect(html).not.toMatch(/(?:src|href)="(?!data:|#)/)
+    expect(html).not.toMatch(/url\(\s*["']?(?!data:)/)
+  })
+
   it("los recursos de /_next/static se sirven desde caché después de la primera descarga", async () => {
     const sw = cargarServiceWorker(red)
     const url = `${ORIGEN}/_next/static/chunks/app-abc123.js`

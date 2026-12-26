@@ -74,7 +74,8 @@ async function navegarConRespaldoOffline(peticion) {
   } catch {
     const cache = await caches.open(CACHE_PAGINAS)
     const offline = await cache.match(PAGINA_OFFLINE)
-    return offline ?? Response.error()
+    // Se copia porque Chrome rechaza en una navegación las respuestas que vienen de una redirección.
+    return offline ? new Response(offline.body, offline) : Response.error()
   }
 }
 
