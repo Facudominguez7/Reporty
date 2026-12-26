@@ -98,11 +98,12 @@ export async function avisarOrganismosAction(
       .select("id").eq("reporte_id", reporteId).maybeSingle()
     if (fotoError || !foto) return { success: false as const, error: "La fotografía todavía no está publicada." }
 
-    // El contacto vive en el reporte (opción A): viaja en el aviso al organismo, nunca al público.
-    const { error: contactoError } = await adminClient.from("reportes").update({
-      email_contacto: contactoValidado.contacto.email,
-      telefono_contacto: contactoValidado.contacto.telefono,
-    }).eq("id", reporteId)
+    // El contacto viaja en el aviso al organismo. Va en una tabla privada: `reportes` es de lectura pública.
+    const { error: contactoError } = await adminClient.from("contactos_reporte").upsert({
+      reporte_id: reporteId,
+      email: contactoValidado.contacto.email,
+      telefono: contactoValidado.contacto.telefono,
+    })
     if (contactoError) return { success: false as const, error: "No pudimos registrar tu contacto. Intentá nuevamente." }
 
     const correosEnviados = await notificarOrganismosDeReporte(adminClient, {
