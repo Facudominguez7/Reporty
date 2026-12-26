@@ -151,7 +151,7 @@ Debe responder HTTP 200 con JSON válido y sin redirecciones. **No declarar la a
 
 - **Ubicación:** delegada al navegador de la TWA vía `locationDelegation`. `buscarUbicacionPrecisa()` sigue funcionando sin cambios: el prompt web de geolocalización se traduce a un permiso Android.
 - **Cámara/fotos:** el flujo web actual (selector de imágenes del sistema) funciona en la TWA sin permisos Android adicionales. No se agregan `RECORD_AUDIO`, `CAMERA` ni nada que el flujo web no necesite.
-- **Notificaciones:** deshabilitadas en el manifiesto TWA por ahora (`enableNotifications: false`).
+- **Notificaciones:** habilitadas (`enableNotifications: true`). Las push web se muestran a nombre de Reporty; ver `docs/notificaciones-push.md`.
 
 ## Pruebas con Android físico
 
@@ -164,6 +164,41 @@ adb logcat | grep -i twa
 ```
 
 Verificar en el dispositivo: mapa Leaflet, GPS de alta precisión, selector de fotos, login (email + Google OAuth), Turnstile, Mercado Pago (donaciones), back button, enlaces compartidos desde WhatsApp.
+
+## Lista de lanzamiento
+
+Resultados del 26/12/2026 (#294). Dispositivo: Samsung S10 con Android 12, app 1.0.1 (versión 2) instalada desde Google Play, contra `reporty.com.ar`.
+
+### Probado
+
+| Qué | Resultado |
+|---|---|
+| Digital Asset Links | `reporty.com.ar: verified` en el dispositivo y dos huellas reconocidas por la API de Google |
+| Apertura | Pantalla completa, sin barra del navegador |
+| Enlaces de Reporty | Abren la app en la página pedida |
+| Ubicación, con el permiso concedido | El mapa centra en la persona |
+| Inicio de sesión | Vuelve a la página pedida |
+| Cierre de sesión | `/dashboard` y `/admin` piden ingresar |
+| Crear, rechazar y eliminar un reporte | Bien, con un reporte de prueba ya eliminado |
+| Push enviada por el servidor | Llegó en unos 4 segundos a nombre de Reporty |
+| Tocar la notificación | Trae la app al frente (corregido en #338) y la abre si estaba cerrada |
+| Pruebas automáticas | `pnpm test` 3430 en verde, `pnpm run test:e2e` 35 de 35, SQL de reparación 3 de 3 |
+| Dependencias | `pnpm audit` sin vulnerabilidades (#335) |
+
+### Con observaciones
+
+- **Turnstile en el ingreso:** en 3 de unas 64 aperturas no había terminado a los 9 segundos; una mostró «La verificación falló». No se pudo reproducir a pedido ni identificar la causa. La pantalla ofrece «Reintentar la verificación», que no se probó en el dispositivo durante una falla real.
+- **Push después de cerrar sesión:** la suscripción del dispositivo sigue asociada a la cuenta.
+
+### Sin probar
+
+- Permiso de notificaciones en Android 13 o superior, que muestra un diálogo del sistema.
+- Pedido de ubicación desde cero, rechazado o revocado.
+- Cámara y selector de fotos del sistema (la foto de prueba se cargó por código).
+- Registro de una cuenta nueva y recuperación de contraseña completas.
+- Donaciones con Mercado Pago dentro de la app.
+- Botón atrás de Android y uso sin conexión.
+- Otros modelos y versiones de Android.
 
 ## Publicación futura en Google Play
 
@@ -222,7 +257,7 @@ Configuración, una sola vez, en GitHub → Settings → Environments → `googl
 ## Limitaciones
 
 - Sin modo offline para crear reportes: la pantalla `offline.html` solo avisa que no hay conexión.
-- Notificaciones push nativas no habilitadas en esta etapa.
+- Las notificaciones son push web (VAPID); no hay push nativas (FCM) ni avisos por ubicación con la app cerrada (#287).
 - La verificación de Digital Asset Links requiere el dominio en producción y el certificado real.
 
 ## Preparación para iOS futuro
