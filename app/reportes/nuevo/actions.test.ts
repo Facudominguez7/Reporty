@@ -139,17 +139,27 @@ describe("avisarOrganismosAction", () => {
   function db(row: (Omit<typeof report, "deleted_at"> & { deleted_at: string | null }) | null = report, photos = [{ id: 1 }]) {
     const reportQuery = { eq: vi.fn(() => reportQuery), single: vi.fn(async () => ({ data: row, error: null })) }
     const photoQuery = { eq: vi.fn(() => photoQuery), maybeSingle: vi.fn(async () => ({ data: photos[0] ?? null, error: null })) }
-    const updateQuery = { eq: vi.fn(async () => ({ error: null })) }
+    const guardarContacto = vi.fn(async (_tabla: string, _fila: unknown): Promise<{ error: Error | null }> => ({ error: null }))
     createAdminClient.mockReturnValue({ from: vi.fn((table: string) => ({
       select: vi.fn(() => table === "reportes" ? reportQuery : photoQuery),
-      update: vi.fn(() => updateQuery),
+      upsert: vi.fn((fila: unknown) => guardarContacto(table, fila)),
     })) })
-    return { reportQuery, photoQuery }
+    return { reportQuery, photoQuery, guardarContacto }
   }
   it("only sends on an explicit request for an owned published report", async () => {
     db(); dobles.notify.mockResolvedValue(["institucion@example.com"])
     expect(await avisarOrganismosAction(7, contacto)).toEqual({ success: true, correosEnviados: ["institucion@example.com"] })
     expect(dobles.notify).toHaveBeenCalledWith(expect.anything(), expect.objectContaining({ reporteId: 7, titulo: "Bache" }))
+  })
+  it("guarda el contacto en la tabla privada y, si falla, no avisa", async () => {
+    const { guardarContacto } = db(); dobles.notify.mockResolvedValue([])
+    await avisarOrganismosAction(7, contacto)
+    expect(guardarContacto.mock.calls).toEqual([["contactos_reporte", { reporte_id: 7, email: "flor@example.com", telefono: null }]])
+
+    dobles.notify.mockClear()
+    guardarContacto.mockResolvedValue({ error: new Error("sin conexión") })
+    expect(await avisarOrganismosAction(7, contacto)).toEqual({ success: false, error: "No pudimos registrar tu contacto. Intentá nuevamente." })
+    expect(dobles.notify).not.toHaveBeenCalled()
   })
   it.each([
     ["missing", null], ["another owner", { ...report, usuario_id: "otro" }],

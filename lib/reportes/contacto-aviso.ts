@@ -2,7 +2,7 @@
  * Validación del contacto que el autor deja al avisar a la institución responsable.
  * Regla de producto: como mínimo email o teléfono, uno de los dos (S3 del feature
  * odd/tasks/defensoria-reclamos.md). El teléfono se captura solo al avisar y vive en
- * `reportes.telefono_contacto`, nunca en `profiles` (opción A, S7).
+ * `contactos_reporte` (tabla privada, solo service role), nunca en `profiles` ni en `reportes`.
  */
 import "server-only"
 
