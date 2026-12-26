@@ -1,0 +1,28 @@
+{
+  "title": "Barra inferior de vidrio",
+  "brief": "Tres direcciones para la barra inferior de Reporty con vidrio líquido según las HIG de Apple: cápsula completa con Crear adentro, cápsula con Crear aparte (recomendada) y cápsula que se achica al leer Reportes, con leyenda estándar siempre visible, versión opaca y textos accesibles.",
+  "feature": "odd/tasks/liquid-glass-hig.md",
+  "artboards": [
+    {
+      "file": "01-capsula-completa.html",
+      "title": "Cápsula completa",
+      "tradeoff": "Máxima unidad visual y una sola pieza flotante; pero Crear compite dentro de la misma cápsula y la acción principal pesa menos que en una pieza separada.",
+      "width": 900,
+      "height": 1621
+    },
+    {
+      "file": "02-capsula-y-crear-aparte.html",
+      "title": "Cápsula y Crear aparte",
+      "tradeoff": "Separa navegación y acción y hace más fácil acertar con el pulgar; pero ocupa 8 px más de ancho y deja menos lugar para las etiquetas en pantallas de 360 px.",
+      "width": 900,
+      "height": 1621
+    },
+    {
+      "file": "03-capsula-que-se-achica.html",
+      "title": "Cápsula que se achica",
+      "tradeoff": "Libera casi todo el ancho de la barra mientras se lee la lista y mantiene Crear fijo; pero el achique agrega estado y movimiento que hay que respetar con foco y accesibilidad.",
+      "width": 900,
+      "height": 1603
+    }
+  ]
+}
