@@ -132,6 +132,15 @@ describe("updateSession with an expiring session", () => {
     }))
   })
 
+  it("lets a guest session open a report detail without any redirect (#132)", async () => {
+    conSesion({ ms: DIA, rolId: 5, anonimo: true })
+
+    const response = await updateSession(request("/reportes/67"))
+
+    expect(response.headers.get("location")).toBeNull()
+    expect(response.headers.get("x-middleware-next")).toBe("1")
+  })
+
   it("signs out a citizen after 30 days and sends them to /auth from the dashboard", async () => {
     conSesion({ ms: 31 * DIA, rolId: 2 })
 

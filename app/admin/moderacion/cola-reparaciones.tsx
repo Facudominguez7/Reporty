@@ -231,7 +231,10 @@ function TarjetaEvidencia({ evidencia, umbral }: { evidencia: EvidenciaEnDecisio
   )
 }
 
-/** Tarjeta de una reparación validada, con la acción de revertir. */
+/**
+ * Tarjeta de una reparación validada, con la acción de revertir. El contador sólo aparece si la
+ * validaron los vecinos: si la cerró un administrador o el autor, no quedan confirmaciones pendientes.
+ */
 function TarjetaValidada({ evidencia, umbral }: { evidencia: EvidenciaEnDecision; umbral: number }) {
   const [procesando, iniciarTransicion] = useTransition()
   const [mensaje, setMensaje] = useState("")
@@ -269,10 +272,12 @@ function TarjetaValidada({ evidencia, umbral }: { evidencia: EvidenciaEnDecision
           <p className="text-xs uppercase tracking-wide text-muted-foreground">Reparación validada</p>
           <p className="mt-1 text-sm text-foreground">{evidencia.comentario}</p>
         </div>
-        <Contadores
-          confirmaciones={evidencia.confirmaciones}
-          umbral={umbral}
-        />
+        {evidencia.confirmaciones >= umbral && (
+          <Contadores
+            confirmaciones={evidencia.confirmaciones}
+            umbral={umbral}
+          />
+        )}
         <p role="status" aria-live="polite" aria-atomic="true">{procesando ? "Revirtiendo reparación…" : mensaje}</p>
       </CardContent>
       <CardFooter className="flex flex-wrap gap-2">

@@ -57,7 +57,7 @@ test.describe("public browsing, without an account", () => {
     await page.goto(`/reportes?search=${encodeURIComponent(reporte.titulo)}`)
     await page.getByRole("link", { name: new RegExp(reporte.titulo) }).first().click()
 
-    await expect(page).toHaveURL(new RegExp(`/reportes/${reporte.id}$`))
+    await expect(page).toHaveURL(new RegExp(`/reportes/${reporte.id}(\\?|$)`))
     await expect(page.getByRole("heading", { name: "Detalle del reporte" })).toBeVisible()
     await expect(page.getByText(reporte.titulo, { exact: true })).toBeVisible()
     await expect(page.getByText("Pozo profundo frente a la plaza.")).toBeVisible()
@@ -104,8 +104,8 @@ test.describe("public browsing, without an account", () => {
     if (error) throw error
 
     await page.goto(`/reportes/${report.id}`)
-    const first = page.getByAltText("Imagen 1 del reporte")
-    const second = page.getByAltText("Imagen 2 del reporte")
+    const first = page.getByAltText(/^Foto 1 del reporte/)
+    const second = page.getByAltText(/^Foto 2 del reporte/)
     await expect(first).toBeVisible()
     await expect(first).not.toHaveAttribute("loading", "lazy")
     await expect(second).toHaveAttribute("loading", "lazy")
@@ -129,6 +129,14 @@ test.describe("public browsing, without an account", () => {
 
     await page.goto(`/reportes?search=${search}&estado=Reparado`)
     await expect(page.getByText(reporte.titulo)).toHaveCount(0)
+  })
+
+  test("publishing a lost pet asks for an account and never offers the guest access (#211)", async ({ page }) => {
+    await page.goto("/mascotas/nueva")
+
+    await expect(page).toHaveURL(/\/auth\?next=/)
+    await expect(page.getByRole("tab", { name: "Registrarme", exact: true })).toBeVisible()
+    await expect(page.getByRole("tab", { name: "Invitado", exact: true })).toHaveCount(0)
   })
 
   test("a report that does not exist says so", async ({ page }) => {
