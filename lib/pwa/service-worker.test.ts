@@ -216,22 +216,28 @@ describe("service worker de Reporty", () => {
     expect(sw.selfFalso.registration.showNotification).toHaveBeenCalledWith("Reporty", expect.objectContaining({ data: { url: "/" } }))
   })
 
-  it("al tocar la notificación enfoca una pestaña abierta de Reporty y la lleva a la ruta", async () => {
+  it("al tocar la notificación lleva la pestaña abierta a la ruta y enfoca la página nueva", async () => {
     const sw = cargarServiceWorker(red)
-    const pestana = { url: `${ORIGEN}/mapa`, focus: vi.fn(async () => pestana), navigate: vi.fn(async () => pestana) }
+    // Como en Chrome: navegar reemplaza la ventana y la anterior ya no se puede enfocar.
+    const navegada = { url: `${ORIGEN}/reportes/7`, focus: vi.fn(async () => {}) }
+    const pestana = {
+      url: `${ORIGEN}/mapa`,
+      focus: vi.fn(async () => { throw new TypeError("The client was not found.") }),
+      navigate: vi.fn(async () => navegada),
+    }
     sw.selfFalso.clients.matchAll.mockResolvedValue([pestana])
 
     const notificacion = await sw.despacharClicNotificacion({ url: "/reportes/7" })
 
     expect(notificacion.close).toHaveBeenCalled()
     expect(pestana.navigate).toHaveBeenCalledWith(`${ORIGEN}/reportes/7`)
-    expect(pestana.focus).toHaveBeenCalled()
+    expect(navegada.focus).toHaveBeenCalledOnce()
     expect(sw.selfFalso.clients.openWindow).not.toHaveBeenCalled()
   })
 
   it("al tocar el aviso local navega y enfoca la confirmación rápida", async () => {
     const sw = cargarServiceWorker(red)
-    const pestana = { url: `${ORIGEN}/mapa`, focus: vi.fn(), navigate: vi.fn() }
+    const pestana = { url: `${ORIGEN}/mapa`, focus: vi.fn(async () => {}), navigate: vi.fn(async (): Promise<unknown> => pestana) }
     sw.selfFalso.clients.matchAll.mockResolvedValue([pestana])
 
     const aviso = prepararNotificacionVerificar({ tipo: "reporte", id: 7, titulo: "Bache", metros: 25 }, "granted", undefined, 0)!

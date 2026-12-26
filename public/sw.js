@@ -172,8 +172,9 @@ async function abrirRuta(ruta) {
   if (propia) {
     try {
       // navigate() solo funciona en pestañas que controla este worker; si no, se abre otra.
-      await propia.navigate(destino.href)
-      return propia.focus()
+      // Navegar reemplaza la ventana: se enfoca la nueva, porque la anterior ya no existe.
+      const navegada = await propia.navigate(destino.href)
+      return await navegada.focus()
     } catch {
       return self.clients.openWindow(destino.href)
     }
