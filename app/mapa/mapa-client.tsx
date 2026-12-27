@@ -313,8 +313,8 @@ export function MapaClient({ contenidoInicial, mascotas, categorias, estados, pr
         </div>
       )}
 
-      {/* Reporty no tiene footer: los términos quedan visibles sobre la navegación. */}
-      <p className="absolute bottom-[calc(var(--bottom-nav-space)+0.125rem)] left-3 z-10 flex rounded-full border border-border bg-[color-mix(in_oklab,var(--card)_92%,transparent)] px-2 text-[0.7rem] leading-5 sm:left-5">
+      {/* Reporty no tiene footer: los términos quedan siempre visibles en la esquina del mapa. */}
+      <p className="absolute bottom-[calc(var(--esquina-mapa)+0.125rem)] left-3 z-10 flex rounded-full border border-border bg-[color-mix(in_oklab,var(--card)_92%,transparent)] px-2 text-[0.7rem] leading-5 sm:left-5">
         <Link href="/terminos" className="inline-flex min-h-6 items-center underline-offset-4 hover:underline">Términos y condiciones</Link>
       </p>
       </div>

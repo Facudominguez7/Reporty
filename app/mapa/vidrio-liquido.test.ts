@@ -102,7 +102,7 @@ describe("respuesta al toque y barra de vidrio", () => {
   })
 
   it("deja la atribución de OpenStreetMap a la vista, por encima de la barra", () => {
-    expect(css).toMatch(/\.mapa-vidrio \.leaflet-bottom\.leaflet-right \{[^}]*bottom: calc\(var\(--bottom-nav-space\) \+ 0\.25rem\)/)
+    expect(css).toMatch(/\.mapa-vidrio \.leaflet-bottom\.leaflet-right \{[^}]*bottom: calc\(var\(--esquina-mapa\) \+ 0\.25rem\)/)
   })
 
   it("en pantallas angostas parte la atribución en renglones para no pisar los términos", () => {

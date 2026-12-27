@@ -50,6 +50,44 @@ test.describe("public browsing, without an account", () => {
     })
   }
 
+  test("en escritorio la leyenda, los términos y los créditos bajan a la altura de la barra; en teléfono quedan arriba", async ({ page }) => {
+    /** Caja de un elemento visible del mapa. */
+    const caja = async (selector: string) => {
+      await expect(page.locator(selector)).toBeVisible()
+      return (await page.locator(selector).boundingBox())!
+    }
+    /** Mide la barra y las piezas que la acompañan. */
+    const medir = async () => ({
+      barra: await caja('nav[aria-label="Navegación principal"] > div'),
+      terminos: await caja('p:has(> a[href="/terminos"])'),
+      creditos: await caja(".mapa-vidrio .leaflet-control-attribution"),
+      leyenda: await caja('aside[aria-label="Leyenda del mapa"]'),
+      controles: await caja('[role="group"][aria-label="Controles del mapa"]'),
+    })
+
+    for (const width of [1024, 1920]) {
+      await page.setViewportSize({ width, height: 720 })
+      await page.goto("/mapa")
+      const { barra, terminos, creditos, leyenda, controles } = await medir()
+      const piso = barra.y + barra.height
+      expect(Math.abs(terminos.y + terminos.height - piso)).toBeLessThanOrEqual(2)
+      expect(Math.abs(creditos.y + creditos.height - piso)).toBeLessThanOrEqual(2)
+      // Se apilan a los costados, sin tocar la barra ni pisarse.
+      expect(leyenda.y + leyenda.height).toBeLessThanOrEqual(terminos.y)
+      expect(controles.y + controles.height).toBeLessThanOrEqual(creditos.y)
+      expect(Math.max(leyenda.x + leyenda.width, terminos.x + terminos.width)).toBeLessThan(barra.x)
+      expect(Math.min(creditos.x, controles.x)).toBeGreaterThan(barra.x + barra.width)
+    }
+
+    for (const width of [390, 1023]) {
+      await page.setViewportSize({ width, height: 844 })
+      await page.goto("/mapa")
+      const { barra, terminos, creditos } = await medir()
+      expect(terminos.y + terminos.height).toBeLessThanOrEqual(barra.y)
+      expect(creditos.y + creditos.height).toBeLessThanOrEqual(barra.y)
+    }
+  })
+
   test("a report can be found in the list and opened", async ({ page, testData }) => {
     const owner = await testData.createUser()
     const reporte = await testData.createReport(owner, { descripcion: "Pozo profundo frente a la plaza." })

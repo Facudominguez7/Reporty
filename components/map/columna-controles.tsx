@@ -59,7 +59,7 @@ export function ColumnaControles({ layer, filtrosActivos, cerca, zoom, onAbrirMe
 
   return (
     <>
-      <div className="vidrio-liquido absolute bottom-[calc(var(--bottom-nav-space)+1.75rem)] right-3 z-20 flex flex-col rounded-full border p-0.5 sm:right-5" role="group" aria-label="Controles del mapa">
+      <div className="vidrio-liquido absolute bottom-[calc(var(--esquina-mapa)+1.75rem)] right-3 z-20 flex flex-col rounded-full border p-0.5 sm:right-5" role="group" aria-label="Controles del mapa">
         <DrawerTrigger asChild>
           <button type="button" className={CLASE_BOTON} aria-label={etiquetaFiltros}>
             <SlidersHorizontal className="size-5" aria-hidden="true" />
