@@ -892,6 +892,21 @@ body:not(:has(.admin-workspace)),
   line-height: 1.5rem;
 }
 
+/* Con CARTO el texto es más largo: a 320 px se parte en dos renglones, sin pisar términos ni controles. */
+@media (max-width: 22.4375rem) {
+  .mapa-vidrio .leaflet-bottom.leaflet-right {
+    bottom: calc(var(--bottom-nav-space) + 0.125rem);
+  }
+
+  .mapa-vidrio .leaflet-control-attribution {
+    max-width: calc(100vw - 10.75rem);
+    padding-block: 0.0625rem;
+    border-radius: var(--radius);
+    line-height: 0.75rem;
+    text-align: right;
+  }
+}
+
 @media (min-width: 40rem) {
   .mapa-vidrio .leaflet-bottom.leaflet-right {
     right: 1.25rem;

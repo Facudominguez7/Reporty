@@ -104,4 +104,9 @@ describe("respuesta al toque y barra de vidrio", () => {
   it("deja la atribución de OpenStreetMap a la vista, por encima de la barra", () => {
     expect(css).toMatch(/\.mapa-vidrio \.leaflet-bottom\.leaflet-right \{[^}]*bottom: calc\(var\(--bottom-nav-space\) \+ 0\.25rem\)/)
   })
+
+  it("en pantallas angostas parte la atribución en renglones para no pisar los términos", () => {
+    const angosta = css.match(/@media \(max-width: 22\.4375rem\) \{[\s\S]*?\n\}/)?.[0] ?? ""
+    expect(angosta).toMatch(/\.mapa-vidrio \.leaflet-control-attribution \{[^}]*max-width: calc\(100vw - 10\.75rem\)/)
+  })
 })

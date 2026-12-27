@@ -30,7 +30,7 @@ function navegacion(html: string): string {
 function enlaces(html: string): { href: string; etiqueta: string; atributos: string }[] {
   return [...html.matchAll(/<a\b([^>]*)>([\s\S]*?)<\/a>/g)].map(([, atributos, contenido]) => ({
     href: atributos.match(/href="([^"]+)"/)?.[1] ?? "",
-    etiqueta: contenido.replace(/<[^>]+>/g, "").trim(),
+    etiqueta: contenido.match(/<span[^>]*>([^<]*)<\/span>/)?.[1] ?? "",
     atributos,
   }))
 }
