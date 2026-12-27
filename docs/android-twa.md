@@ -167,7 +167,7 @@ Verificar en el dispositivo: mapa Leaflet, GPS de alta precisión, selector de f
 
 ## Lista de lanzamiento
 
-Resultados del 26/12/2026 (#294). Dispositivo: Samsung S10 con Android 12, app 1.0.1 (versión 2) instalada desde Google Play, contra `reporty.com.ar`.
+Resultados del 26 y 27/12/2026 (#294). Dispositivo: Samsung S10 con Android 12, app 1.0.1 (versión 2) instalada desde Google Play, contra `reporty.com.ar`.
 
 ### Probado
 
@@ -176,28 +176,29 @@ Resultados del 26/12/2026 (#294). Dispositivo: Samsung S10 con Android 12, app 1
 | Digital Asset Links | `reporty.com.ar: verified` en el dispositivo y dos huellas reconocidas por la API de Google |
 | Apertura | Pantalla completa, sin barra del navegador |
 | Enlaces de Reporty | Abren la app en la página pedida |
-| Ubicación, con el permiso concedido | El mapa centra en la persona |
+| Ubicación | Al permitirla, el mapa centra en la persona; al rechazarla, el mapa sigue usable y muestra cómo activarla desde Ajustes |
+| Cámara y selector de fotos | La foto llega optimizada al formulario; al rechazar el permiso vuelve sin errores. Android pide estos permisos a nombre de Chrome |
+| Botón atrás | Vuelve en orden: reporte, listado y mapa |
+| Sin conexión | Pantalla propia con «Reintentar» (corregido en #343); recarga sola al volver la red |
 | Inicio de sesión | Vuelve a la página pedida |
 | Cierre de sesión | `/dashboard` y `/admin` piden ingresar |
 | Crear, rechazar y eliminar un reporte | Bien, con un reporte de prueba ya eliminado |
 | Push enviada por el servidor | Llegó en unos 4 segundos a nombre de Reporty |
 | Tocar la notificación | Trae la app al frente (corregido en #338) y la abre si estaba cerrada |
-| Pruebas automáticas | `pnpm test` 3430 en verde, `pnpm run test:e2e` 35 de 35, SQL de reparación 3 de 3 |
+| Pruebas automáticas | `pnpm test` 3433 en verde, `pnpm run test:e2e` 35 de 35, SQL de reparación 3 de 3 |
 | Dependencias | `pnpm audit` sin vulnerabilidades (#335) |
 
 ### Con observaciones
 
 - **Turnstile en el ingreso:** en 3 de unas 64 aperturas no había terminado a los 9 segundos; una mostró «La verificación falló». No se pudo reproducir a pedido ni identificar la causa. La pantalla ofrece «Reintentar la verificación», que no se probó en el dispositivo durante una falla real.
-- **Push después de cerrar sesión:** la suscripción del dispositivo sigue asociada a la cuenta.
+- **Push después de cerrar sesión:** la suscripción del dispositivo sigue asociada a la cuenta. Se decidió dejarlo así.
+- **Controles del mapa tapados:** una vez, tras rechazar la ubicación, el mapa quedó 56 px más alto que la pantalla y la barra inferior tapó los controles. No se repitió en 13 aperturas.
 
 ### Sin probar
 
 - Permiso de notificaciones en Android 13 o superior, que muestra un diálogo del sistema.
-- Pedido de ubicación desde cero, rechazado o revocado.
-- Cámara y selector de fotos del sistema (la foto de prueba se cargó por código).
 - Registro de una cuenta nueva y recuperación de contraseña completas.
 - Donaciones con Mercado Pago dentro de la app.
-- Botón atrás de Android y uso sin conexión.
 - Otros modelos y versiones de Android.
 
 ## Publicación futura en Google Play
