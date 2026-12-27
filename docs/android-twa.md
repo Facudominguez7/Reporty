@@ -167,7 +167,7 @@ Verificar en el dispositivo: mapa Leaflet, GPS de alta precisión, selector de f
 
 ## Lista de lanzamiento
 
-Resultados del 26 y 27/12/2026 (#294). Dispositivo: Samsung S10 con Android 12, app 1.0.1 (versión 2) instalada desde Google Play, contra `reporty.com.ar`.
+Resultados del 26 y 27/12/2026 (#294). Dispositivo: Samsung S10 con Android 12, app 1.0.1 (versión 2) instalada desde Google Play, contra `reporty.com.ar`. El permiso de notificaciones y las cuentas se probaron en un emulador con Android 16 y la misma versión de la app.
 
 ### Probado
 
@@ -182,7 +182,11 @@ Resultados del 26 y 27/12/2026 (#294). Dispositivo: Samsung S10 con Android 12, 
 | Sin conexión | Pantalla propia con «Reintentar» (corregido en #343); recarga sola al volver la red |
 | Inicio de sesión | Vuelve a la página pedida |
 | Cierre de sesión | `/dashboard` y `/admin` piden ingresar |
+| Registro con correo | El correo llegó en 13 segundos; el enlace abre la app, confirma la cuenta e inicia la sesión |
+| Recuperar contraseña | El correo llegó en 12 segundos; la contraseña anterior deja de servir y la nueva funciona |
+| Eliminar la cuenta desde la app | Exige escribir «ELIMINAR»; no quedaron el usuario ni el perfil |
 | Crear, rechazar y eliminar un reporte | Bien, con un reporte de prueba ya eliminado |
+| Permiso de notificaciones en Android 16 | Se pide a nombre de Reporty; al rechazarlo no insiste y al permitirlo llegan los avisos |
 | Push enviada por el servidor | Llegó en unos 4 segundos a nombre de Reporty |
 | Tocar la notificación | Trae la app al frente (corregido en #338) y la abre si estaba cerrada |
 | Pruebas automáticas | `pnpm test` 3433 en verde, `pnpm run test:e2e` 35 de 35, SQL de reparación 3 de 3 |
@@ -196,8 +200,6 @@ Resultados del 26 y 27/12/2026 (#294). Dispositivo: Samsung S10 con Android 12, 
 
 ### Sin probar
 
-- Permiso de notificaciones en Android 13 o superior, que muestra un diálogo del sistema.
-- Registro de una cuenta nueva y recuperación de contraseña completas.
 - Donaciones con Mercado Pago dentro de la app.
 - Otros modelos y versiones de Android.
 
