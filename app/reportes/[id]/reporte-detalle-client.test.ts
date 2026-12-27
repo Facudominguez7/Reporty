@@ -145,10 +145,21 @@ describe("acciones y hojas del detalle", () => {
     expect(html).not.toContain("-27,36708 · -55,89610")
   })
 
+  it("ofrece la cámara como una sola acción que abre la reparación y descarta el aviso", () => {
+    const html = renderizar()
+
+    expect(html).toContain('data-acciones-flotantes')
+    expect(html).toContain('aria-label="¿Ya lo arreglaron?"')
+    expect(html).toContain('aria-haspopup="dialog"')
+    const fuente = readFileSync(new URL("./reporte-detalle-client.tsx", import.meta.url), "utf8")
+    expect(fuente).toMatch(/onAbrir=\{\(disparador\) => \{[\s\S]*?avisoComentar\.descartar\(\);[\s\S]*?abrirHoja\("reparacion", disparador\);/)
+    expect(fuente).not.toContain("menuFlotanteAbierto")
+  })
+
   it("deja una sola entrada visible al mapa para quien no administra", () => {
     const html = renderizar()
 
-    // El botón de la franja; la hoja y el menú flotante están cerrados en este render.
+    // El botón de la franja; la hoja flotante está cerrada en este render.
     expect(html.split("Ver en mapa").length - 1).toBe(1)
     expect(html).toContain('aria-haspopup="dialog"')
   })

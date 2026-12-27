@@ -134,9 +134,9 @@ test.describe("community", () => {
     await expect(activityCard.getByText("Aún no hay actividad", { exact: true })).toBeVisible()
     await expect(activityCard.getByRole("combobox", { name: "¿Qué novedad tenés?" })).toBeVisible()
 
-    // El control flotante de reparación vive fuera de la tarjeta de actividad.
-    await expect(page.getByRole("button", { name: "Acciones de reparación" })).toHaveCount(1)
-    await expect(activityCard.getByRole("button", { name: "Acciones de reparación" })).toHaveCount(0)
+    // La cámara flotante de reparación vive fuera de la tarjeta de actividad.
+    await expect(page.getByRole("button", { name: "¿Ya lo arreglaron?", exact: true })).toHaveCount(1)
+    await expect(activityCard.getByRole("button", { name: "¿Ya lo arreglaron?", exact: true })).toHaveCount(0)
   })
 
   test("un ciudadano vota «No existe» y conserva una sola recompensa", async ({ page, testData }) => {

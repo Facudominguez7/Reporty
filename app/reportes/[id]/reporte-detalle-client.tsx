@@ -76,11 +76,9 @@ import {
 } from "@/components/report-detail/evidencia-reparacion";
 import { ComparadorFotos, type FotoComparada } from "@/components/report-detail/comparador-fotos";
 import {
-  AccionesFlotantes,
-  accionesDisponibles,
-  construirAccionesFlotantes,
-  type ClaveAccionFlotante,
-  type ContextoAccionesFlotantes,
+  BotonReparacionFlotante,
+  mostrarBotonReparacion,
+  type ContextoBotonReparacion,
 } from "@/components/report-detail/acciones-flotantes";
 import { HojaReporte } from "@/components/report-detail/hojas-reporte";
 import { AvisoComentar, useAvisoComentar } from "@/components/report-detail/aviso-comentar";
@@ -226,7 +224,7 @@ export type ReporteDetalleInicial = {
 };
 
 /** Hojas inferiores de la ficha: una sola abierta a la vez. */
-type HojaFicha = ClaveAccionFlotante | "contactos" | "ubicacion" | "verificar";
+type HojaFicha = "reparacion" | "contactos" | "ubicacion" | "verificar";
 
 /**
  * Hoja que abre un enlace con `?accion=` (tarjetas, mapa y notificaciones). Quien no puede
@@ -286,8 +284,8 @@ export function ReporteDetalleClient({
   const [votosReparadoCount, setVotosReparadoCount] = useState(reporte?.votos.reparado.count ?? 0);
   const [isDeleting, setIsDeleting] = useState(false);
   const [selectedPhoto, setSelectedPhoto] = useState<{ src: string; alt: string } | null>(null);
-  // Hoja inferior abierta desde el botón flotante: una sola a la vez (S13, S18).
-  // La ubicación tiene hoja propia pero no acción flotante: la abre la franja de ubicación.
+  // Hoja inferior abierta desde la ficha: una sola a la vez (S13, S18).
+  // La ubicación tiene hoja propia: la abre la franja de ubicación.
   const [hojaAbierta, setHojaAbierta] = useState<HojaFicha | null>(
     hojaInicial(leerAccionRapida(searchParams.get("accion")), evidenciaReparacion, sigueIgual),
   );
@@ -305,8 +303,6 @@ export function ReporteDetalleClient({
     ? enlaceReparadoSinCuenta(reporte.id, estadoSigueIgual, reporte.estado_id === REPORT_STATE_IDS.PENDIENTE)
     : null;
   const avisaReparado = avisaReparadoSinFoto(estadoSigueIgual, reporte?.estado_id === REPORT_STATE_IDS.PENDIENTE);
-  // El menú flotante lo controla la ficha para poder cerrarlo antes de abrir una hoja.
-  const [menuFlotanteAbierto, setMenuFlotanteAbierto] = useState(false);
   // Botón que abrió la hoja: recibe el foco cuando el Drawer se cierra.
   const [disparadorHoja, setDisparadorHoja] = useState<HTMLElement | null>(null);
   // Enlace del reporte para los mensajes de contacto; se arma al abrir la hoja, ya en el navegador.
@@ -673,7 +669,7 @@ export function ReporteDetalleClient({
   };
 
   // Aviso de reparación antes del retorno temprano (regla de hooks); sólo aparece cuando
-  // el control flotante puede abrir esa acción.
+  // la cámara flotante puede abrir esa acción.
   /** Historia de Instagram: la imagen se genera al abrir el menú de compartir. */
   const avisoComentar = useAvisoComentar(Boolean(
     evidenciaReparacion && (evidenciaReparacion.evidencia !== null || evidenciaReparacion.puedeInformar),
@@ -745,14 +741,13 @@ export function ReporteDetalleClient({
       }
       : null;
 
-  // ===== Acciones flotantes y hojas del detalle (S13, S18) =====
+  // ===== Cámara flotante y hojas del detalle (S11, S13, S18) =====
   /**
-   * Abre una hoja recordando el botón que la originó y cerrando antes el menú flotante:
-   * nunca queda un menú desplegado detrás del velo y el foco vuelve a un control real.
+   * Abre una hoja recordando el botón que la originó, para que el foco vuelva a un
+   * control real cuando se cierre.
    */
   const abrirHoja = (hoja: HojaFicha, disparador: HTMLElement | null) => {
     setDisparadorHoja(disparador);
-    setMenuFlotanteAbierto(false);
     setHojaAbierta(hoja);
   };
 
@@ -765,21 +760,12 @@ export function ReporteDetalleClient({
     window.history.replaceState(null, "", url);
   };
 
-  /**
-   * Arma el enlace del reporte al abrir la hoja de contactos: `window` sólo existe en el
-   * navegador y el mensaje de los organismos lo usa para citar la publicación real.
-   */
-  const manejadoresAccionesFlotantes: Record<ClaveAccionFlotante, (disparador: HTMLElement | null) => void> = {
-    reparacion: (disparador) => abrirHoja("reparacion", disparador),
-  };
-
-  const contextoAccionesFlotantes: ContextoAccionesFlotantes = {
+  const contextoBotonReparacion: ContextoBotonReparacion = {
     reparacion: evidenciaReparacion
       ? { hayEvidencia: evidenciaReparacion.evidencia !== null, puedeInformar: evidenciaReparacion.puedeInformar }
       : null,
   };
-  const clavesAccionesFlotantes = accionesDisponibles(contextoAccionesFlotantes);
-  const accionesFlotantes = construirAccionesFlotantes(clavesAccionesFlotantes, manejadoresAccionesFlotantes);
+  const mostrarBotonCamara = mostrarBotonReparacion(contextoBotonReparacion);
 
 
   /** Descripción honesta de la hoja de reparación: depende del estado real de la evidencia. */
@@ -1429,7 +1415,7 @@ export function ReporteDetalleClient({
         </AlertDialogContent>
       </AlertDialog>
 
-      {/* Hojas inferiores del botón flotante: el mismo Drawer del filtro del mapa (S18) */}
+      {/* Hojas inferiores de la ficha: el mismo Drawer del filtro del mapa (S18) */}
       <HojaReporte
         abierta={hojaAbierta === "reparacion"}
         disparador={disparadorHoja}
@@ -1499,12 +1485,11 @@ export function ReporteDetalleClient({
         )}
       </HojaReporte>
 
-      <AccionesFlotantes
-        acciones={accionesFlotantes}
-        abierta={menuFlotanteAbierto}
-        onCambiarAbierta={(abierta) => {
-          if (abierta && avisoComentar.visible) avisoComentar.descartar();
-          setMenuFlotanteAbierto(abierta);
+      <BotonReparacionFlotante
+        visible={mostrarBotonCamara}
+        onAbrir={(disparador) => {
+          if (avisoComentar.visible) avisoComentar.descartar();
+          abrirHoja("reparacion", disparador);
         }}
         aviso={avisoComentar.visible ? <AvisoComentar onCerrar={avisoComentar.descartar} reparado={evidenciaReparacion?.evidencia?.estado === "reparado"} /> : undefined}
       />
