@@ -103,6 +103,8 @@
   --card-shadow: 7px 7px 12px color-mix(in oklab, var(--foreground) 20%, transparent);
 
   --bottom-nav-space: calc(4rem + max(0.75rem, env(safe-area-inset-bottom)));
+  /* Borde inferior de lo que va en las esquinas del mapa: sobre la barra, o a su altura en escritorio. */
+  --esquina-mapa: var(--bottom-nav-space);
   --map-background: url("/mapas/mapaMobile.webp");
 
 }
@@ -885,9 +887,16 @@ body:not(:has(.admin-workspace)),
     inset 0 1px 0 color-mix(in oklab, white 22%, transparent);
 }
 
-/* La atribución de OpenStreetMap es obligatoria: va sobre la barra, a la altura de los términos. */
+/* En escritorio la barra va centrada y deja libres las esquinas: su contenido baja hasta alinearse con ella. */
+@media (min-width: 64rem) {
+  :root {
+    --esquina-mapa: calc(max(0.75rem, env(safe-area-inset-bottom)) - 0.125rem);
+  }
+}
+
+/* La atribución de OpenStreetMap es obligatoria y va siempre visible, a la altura de los términos. */
 .mapa-vidrio .leaflet-bottom.leaflet-right {
-  bottom: calc(var(--bottom-nav-space) + 0.25rem);
+  bottom: calc(var(--esquina-mapa) + 0.25rem);
   right: 0.75rem;
 }
 
@@ -902,7 +911,7 @@ body:not(:has(.admin-workspace)),
 /* Con CARTO el texto es más largo: a 320 px se parte en dos renglones, sin pisar términos ni controles. */
 @media (max-width: 22.4375rem) {
   .mapa-vidrio .leaflet-bottom.leaflet-right {
-    bottom: calc(var(--bottom-nav-space) + 0.125rem);
+    bottom: calc(var(--esquina-mapa) + 0.125rem);
   }
 
   .mapa-vidrio .leaflet-control-attribution {
@@ -986,8 +995,12 @@ body:not(:has(.admin-workspace)),
 
 [role="dialog"],
 [role="alertdialog"],
-[role="menu"],
+[role="menu"] {
+  z-index: 50 !important;
+}
+
+/* Las listas desplegables van sobre la barra inferior (60): si no, tapa sus últimas opciones. */
 [role="listbox"],
 [data-radix-popper-content-wrapper] {
-  z-index: 50 !important;
+  z-index: 70 !important;
 }

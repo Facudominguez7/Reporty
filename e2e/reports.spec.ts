@@ -107,6 +107,19 @@ test.describe("reports", () => {
     await expect.poll(() => image.evaluate((element: HTMLImageElement) => element.naturalWidth)).toBeGreaterThan(0)
   })
 
+  test("la lista de categorías se dibuja sobre la barra inferior, que si no tapa sus últimas opciones", async ({ page, testData }) => {
+    /** Nivel de apilado con el que se dibuja un elemento. */
+    const nivel = (selector: string) =>
+      page.locator(selector).evaluate((elemento) => Number(getComputedStyle(elemento).zIndex))
+
+    await signIn(page, await testData.createUser())
+    await page.goto("/reportes/nuevo")
+    await page.getByRole("combobox").click()
+    await expect(page.getByRole("option", { name: "Otros" })).toBeVisible()
+
+    expect(await nivel("[data-radix-popper-content-wrapper]")).toBeGreaterThan(await nivel('nav[aria-label="Navegación principal"]'))
+  })
+
   test("a guest can decline the institution notice after reporting", async ({ page, testData }) => {
     const titulo = `Bache de invitado ${uniqueTag()}`
 
