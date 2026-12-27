@@ -841,6 +841,13 @@ body:not(:has(.admin-workspace)),
     }
   }
 
+  /* Las sombras del vidrio y de Crear pisan el anillo de foco de Tailwind, que también es una sombra. */
+  :is(a, button).vidrio-liquido:focus-visible,
+  .boton-crear-nav:focus-visible {
+    outline: 2px solid var(--ring) !important;
+    outline-offset: 2px !important;
+  }
+
   /* Respuesta al toque: luz siempre, escala solo si se permite movimiento. */
   :is(button, a).vidrio-liquido:active,
   .vidrio-liquido[role="group"] :is(button, a):active,
