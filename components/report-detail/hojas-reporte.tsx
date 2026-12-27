@@ -28,8 +28,8 @@ export type HojaReporteProps = {
   /** Nombre accesible del cierre propio; el Drawer ya cierra con Escape y con el velo. */
   etiquetaCerrar: string
   /**
-   * Elemento que abrió la hoja. Al cerrarla recupera el foco, porque el menú flotante
-   * que pudo originarla ya no existe cuando el Drawer termina de cerrarse.
+   * Elemento que abrió la hoja. Al cerrarla recupera el foco, porque el botón flotante
+   * que pudo originarla sigue siendo el control real al que volver cuando el Drawer se cierra.
    */
   disparador?: HTMLElement | null
   children?: ReactNode

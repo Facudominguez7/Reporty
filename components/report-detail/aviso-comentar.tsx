@@ -9,7 +9,6 @@ import { useCallback, useState, useSyncExternalStore } from "react"
 import { Camera } from "lucide-react"
 
 import { Button } from "@/components/ui/button"
-import type { ClaveAccionFlotante } from "./acciones-flotantes"
 
 /** Clave del navegador que recuerda que la persona ya vio el aviso. */
 export const CLAVE_AVISO_COMENTAR = "reporty_aviso_comentar_visto"
@@ -17,12 +16,12 @@ export const CLAVE_AVISO_COMENTAR = "reporty_aviso_comentar_visto"
 /**
  * Decide si corresponde mostrar el aviso.
  *
- * @param acciones - Acciones flotantes disponibles para esta persona y este reporte.
+ * @param puedeInformarReparacion - Si la ficha ofrece la cámara de reparación.
  * @param yaVisto - Si el navegador ya recuerda el aviso.
  * @returns `true` sólo cuando está disponible la reparación y el aviso no se vio antes.
  */
-export function debeMostrarAvisoComentar(acciones: ClaveAccionFlotante[], yaVisto: boolean): boolean {
-  return acciones.includes("reparacion") && !yaVisto
+export function debeMostrarAvisoComentar(puedeInformarReparacion: boolean, yaVisto: boolean): boolean {
+  return puedeInformarReparacion && !yaVisto
 }
 
 /** Lee la marca del navegador sin romper la ficha si el almacenamiento está bloqueado. */
@@ -64,7 +63,7 @@ export function useAvisoComentar(puedeInformarReparacion: boolean) {
     setDescartado(true)
   }, [])
 
-  const visible = debeMostrarAvisoComentar(puedeInformarReparacion ? ["reparacion"] : [], yaVisto || descartado)
+  const visible = debeMostrarAvisoComentar(puedeInformarReparacion, yaVisto || descartado)
   return { visible, descartar }
 }
 

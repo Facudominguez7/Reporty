@@ -1,20 +1,15 @@
 import { createElement } from "react"
 import { renderToStaticMarkup } from "react-dom/server"
-import { Camera } from "lucide-react"
 import { describe, expect, it, vi } from "vitest"
 
-import { AccionesFlotantes, type AccionFlotante } from "./acciones-flotantes"
+import { BotonReparacionFlotante } from "./acciones-flotantes"
 import { AvisoComentar, debeMostrarAvisoComentar } from "./aviso-comentar"
 
-const acciones: AccionFlotante[] = [
-  { clave: "reparacion", etiqueta: "¿Ya lo arreglaron?", icono: Camera, onSeleccionar: vi.fn() },
-]
-
 describe("aviso para informar una reparación", () => {
-  it("sólo aparece la primera vez y cuando se puede comentar", () => {
-    expect(debeMostrarAvisoComentar(["reparacion"], false)).toBe(true)
-    expect(debeMostrarAvisoComentar(["reparacion"], true)).toBe(false)
-    expect(debeMostrarAvisoComentar([], false)).toBe(false)
+  it("sólo aparece la primera vez y cuando la cámara de reparación está disponible", () => {
+    expect(debeMostrarAvisoComentar(true, false)).toBe(true)
+    expect(debeMostrarAvisoComentar(true, true)).toBe(false)
+    expect(debeMostrarAvisoComentar(false, false)).toBe(false)
   })
 
   it("explica el botón de reparación y se cierra con «Entendido»", () => {
@@ -32,12 +27,10 @@ describe("aviso para informar una reparación", () => {
     expect(html).not.toContain("informar una reparación")
   })
 
-  it("se muestra junto al botón flotante cerrado y desaparece al abrir el menú", () => {
+  it("se muestra junto a la cámara flotante", () => {
     const aviso = createElement(AvisoComentar, { onCerrar: () => {} })
-    const cerrado = renderToStaticMarkup(createElement(AccionesFlotantes, { acciones, abierta: false, onCambiarAbierta: () => {}, aviso }))
-    const abierto = renderToStaticMarkup(createElement(AccionesFlotantes, { acciones, abierta: true, onCambiarAbierta: () => {}, aviso }))
+    const html = renderToStaticMarkup(createElement(BotonReparacionFlotante, { visible: true, onAbrir: vi.fn(), aviso }))
 
-    expect(cerrado).toContain("Cómo informar una reparación")
-    expect(abierto).not.toContain("Cómo informar una reparación")
+    expect(html).toContain("Cómo informar una reparación")
   })
 })
