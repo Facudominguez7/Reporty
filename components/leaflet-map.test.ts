@@ -11,7 +11,7 @@ const mocks = vi.hoisted(() => {
   const cleanups: Array<() => void> = []
   const container = { innerHTML: "", addEventListener: vi.fn((name: string, listener: (event: unknown) => void) => listeners.set(name, listener)), removeEventListener: vi.fn((name: string) => listeners.delete(name)) }
   const map = {
-    setView: vi.fn(() => calls.push("setView")),  on: vi.fn(), once: vi.fn(), setMaxBounds: vi.fn(), fitBounds: vi.fn(), remove: vi.fn(),
+    setView: vi.fn(() => calls.push("setView")),  on: vi.fn(), once: vi.fn(), setMaxBounds: vi.fn(), attributionControl: { setPrefix: vi.fn() }, fitBounds: vi.fn(), remove: vi.fn(),
     getBounds: vi.fn(() => ({ getWest: () => -55.95, getSouth: () => -27.4, getEast: () => -55.85, getNorth: () => -27.35 })),
     getZoom: vi.fn(() => 15),
   }

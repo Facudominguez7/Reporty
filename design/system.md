@@ -11,7 +11,7 @@ Fuente única de tokens: `app/globals.css` (Tailwind v4, `@theme inline`). Sync 
 | `--card` / `--card-foreground` | `1 0 0` / `0.19 0.01 95` | Superficies de tarjeta |
 | `--primary` | `0.57 0.12 157` | Verde marca (≈ `#2e7d5b`, coincide con `themeColor` TWA) |
 | `--primary-foreground` | `0.985 0 0` | Texto sobre verde |
-| `--secondary` / `--secondary-foreground` | `#000000` / `#ffffff` | Fondo raíz `html` y barra de estado/navegación (negro) |
+| `--secondary` / `--secondary-foreground` | `#000000` / `#ffffff` | Barra de estado superior (negro); el fondo raíz usa `--background` |
 | `--muted` / `--muted-foreground` | `96.115% 0.00011 271.152` / `0.45 0.028 157` | Fondos neutros y texto secundario verdoso |
 | `--accent` / `--accent-foreground` | `0.93 0.03 157` / `0.3 0.05 157` | Verde muy claro |
 | `--destructive` (+ `-foreground`) | `0.57 0.18 25` / `0.985 0 0` | Peligro |
@@ -39,7 +39,7 @@ Alias semánticos: `--priority-high|medium|low`, `--map-heat-high|medium|low|neu
 - `--radius: 0.75rem` — único radio base; `radius-sm|md|lg|xl` todos apuntan a `0.75rem`.
 - `--radius-pill: 999px` para píldoras (eyebrow, section-heading).
 - Radios especiales de composición: `.page-container` y welcome usan `rounded-[2.25rem]`.
-- Navegación inferior reserva `--bottom-nav-space: calc(4rem + env(safe-area-inset-bottom))`.
+- Navegación inferior flotante reserva `--bottom-nav-space: calc(4rem + max(0.75rem, env(safe-area-inset-bottom)))`.
 
 ## Sombras
 
@@ -57,14 +57,17 @@ Alias semánticos: `--priority-high|medium|low`, `--map-heat-high|medium|low|neu
 
 ## Liquid Glass (`.vidrio-liquido`)
 
-Superficie flotante inspirada en iOS 26, definida una sola vez en `app/globals.css`. Se usa **solo** en los controles flotantes del mapa: selector Incidentes/Mascotas, columna de controles (filtros, «cerca tuyo», menú y, en escritorio, zoom), leyenda de prioridad (siempre visible en Incidentes), línea de términos, y los paneles que se abren (tarjeta de lo elegido, «cerca tuyo» y menú). No va en el mapa, la navegación inferior ni los botones verdes.
+Superficie flotante inspirada en iOS 26, definida una sola vez en `app/globals.css`. Se usa en la **barra inferior** (cápsula de cuatro destinos; Crear es un botón verde sólido redondo de 64 px, aparte), en los **controles flotantes del mapa** (selector Incidentes/Mascotas, columna de controles —filtros, «cerca tuyo», menú y, en escritorio, zoom—) y en los **botones de vidrio del encabezado** (`variant: "liquid-glass"` de `Button`: Contactos y Cómo usar, 44×44 px mínimo en teléfono), además de los paneles que se abren (tarjeta de lo elegido, «cerca tuyo» y menú). No va en el mapa ni en los botones verdes. La **leyenda de prioridad** y los **términos** ya no llevan vidrio: la leyenda es material estándar (`--card` 94%, borde `--border`, `--elevation-soft`, sin desenfoque, siempre visible) y los términos son texto con fondo liso chico (`--card` 92%, alto mínimo 24 px).
 
+- Barra inferior: cápsula de vidrio de 4 destinos con pastilla neutra (`--foreground` 10%) que se desliza con `translateX` por índice (300 ms, `cubic-bezier(0.22, 1, 0.36, 1)`), solo con `prefers-reduced-motion: no-preference`; en `/crear` no hay pastilla. Debajo, fuera del mapa, un degradado suave de `--background` (62% como máximo) con `pointer-events: none` y `z-index: 30`: por debajo del encabezado, los diálogos y los avisos.
+- Atribución de OpenStreetMap: siempre visible en el mapa, sobre la barra y a la altura de los términos, con fondo liso (`--card` 92%) y sin vidrio.
 - Los paneles con texto suman `.vidrio-lectura`: tinte `--card` 80% y `blur(18px)`.
 - Solo pinta: fondo, color de borde, sombras y `backdrop-filter`. No cambia tamaño, posición ni ancho de borde; el elemento conserva su `border` y radio.
 - Capas: tinte `--card` 56% + reflejo especular radial arriba a la izquierda + luz refractada abajo a la derecha + gradiente de espesor; borde de luz 62%; sombras internas (filo superior, filo inferior, contorno 0.5px, espesor abajo) y dos externas suaves.
 - Filtro: `blur(10px) saturate(175%) brightness(1.06)`. Sin filtros SVG ni animaciones.
 - Variables: `--vidrio-luz` (`--card` 30% + blanco), `--vidrio-tinte`, `--vidrio-sombra` (`--foreground` 18%). Al derivar de los tokens, el vidrio sigue al tema claro u oscuro.
 - Hover en `a`/`button`: el tinte sube a 82%.
+- Respuesta al toque: `:active` da un cambio leve de luz (`brightness(0.96)`) y, solo con `prefers-reduced-motion: no-preference`, escala a 0.95; con movimiento reducido no hay desplazamiento.
 - Accesibilidad: sin soporte de `backdrop-filter`, con `prefers-reduced-transparency: reduce` o `prefers-contrast: more` cae a `--card` opaco con `--elevation-soft`; en `forced-colors` el borde es `CanvasText`.
 - `!important` es intencional: gana a las reglas de Leaflet y a las utilidades de las variantes de `Button`.
 - El vidrio convencional anterior (`.mapa-vidrio-superficie`, blur 8px) queda para los avisos.

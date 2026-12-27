@@ -585,6 +585,9 @@ export default function LeafletMap({ reports, mascotas = [], onSeleccionarReport
       maxZoom: MAP_MAX_ZOOM,
     })
 
+    // Sin el prefijo «Leaflet», que es optativo, la atribución obligatoria entra junto a los términos.
+    map.attributionControl.setPrefix(false)
+
     const tileLayer = L.tileLayer(MAP_TILE_URL, {
       attribution: MAP_TILE_ATTRIBUTION,
     })

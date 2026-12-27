@@ -13,7 +13,7 @@ export function BotonDonarEncabezado({ actual = false, className }: { actual?: b
       href="/donar"
       aria-current={actual ? "page" : undefined}
       className={cn(
-        "inline-flex min-h-9 items-center gap-1.5 rounded-full border border-primary/35 bg-card px-3 text-xs font-semibold text-primary shadow-sm transition-colors hover:bg-accent focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-primary sm:min-h-10 sm:px-4 sm:text-sm",
+        "inline-flex min-h-11 items-center gap-1.5 rounded-full border border-primary/35 bg-card px-3 text-xs font-semibold text-primary shadow-sm transition-colors hover:bg-accent focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-primary sm:min-h-10 sm:px-4 sm:text-sm",
         className,
       )}
     >

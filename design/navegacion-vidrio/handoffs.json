@@ -1,0 +1,16 @@
+{
+  "version": 1,
+  "chosen": "02-capsula-y-crear-aparte.html",
+  "handoffs": {
+    "02-capsula-y-crear-aparte.html": {
+      "status": "implemented",
+      "queued": false,
+      "sentAt": "2026-12-26T15:58:45.224Z",
+      "startedAt": "2026-12-26T15:58:55.001Z",
+      "implementedAt": "2026-12-26T16:13:17.894Z",
+      "feature": "odd/tasks/liquid-glass-hig.md",
+      "note": "Barra de vidrio con Crear aparte y correcciones del vidrio existente, en la rama feat/liquid-glass-hig (commit 0f44a1f). Falta probar en teléfonos reales.",
+      "previewUrl": "http://127.0.0.1:3002/mapa"
+    }
+  }
+}
