@@ -6,7 +6,7 @@
  */
 import { useState } from "react"
 import Link from "next/link"
-import { CircleCheck, CircleHelp, Ellipsis, HeartHandshake, Loader2, LocateFixed, Minus, Phone, Plus, SlidersHorizontal, TriangleAlert } from "lucide-react"
+import { CircleCheck, CircleHelp, Ellipsis, FileText, HeartHandshake, Loader2, LocateFixed, Minus, Phone, Plus, SlidersHorizontal, TriangleAlert } from "lucide-react"
 
 import { ContactsDialog } from "@/components/contacts-dialog"
 import { HowToUseDialog } from "@/components/how-to-use-dialog"
@@ -48,7 +48,7 @@ function Insignia({ children }: { children: string }) {
   )
 }
 
-/** Columna de controles del mapa. */
+/** Controles del mapa con acceso a los términos desde el menú en teléfono. */
 export function ColumnaControles({ layer, filtrosActivos, cerca, zoom, onAbrirMenu, onVerificarCerca }: ColumnaControlesProps) {
   // Los diálogos viven fuera del menú: si fueran parte de él, se desmontarían al cerrarlo.
   const [dialogo, setDialogo] = useState<"ayuda" | "contactos" | null>(null)
@@ -59,7 +59,7 @@ export function ColumnaControles({ layer, filtrosActivos, cerca, zoom, onAbrirMe
 
   return (
     <>
-      <div className="vidrio-liquido absolute bottom-[calc(var(--esquina-mapa)+1.75rem)] right-3 z-20 flex flex-col rounded-full border p-0.5 sm:right-5" role="group" aria-label="Controles del mapa">
+      <div className="vidrio-liquido absolute bottom-[calc(var(--esquina-mapa)+var(--fila-sobre-leyenda,1.75rem))] right-3 z-20 flex flex-col rounded-full border p-0.5 sm:right-5" role="group" aria-label="Controles del mapa">
         <DrawerTrigger asChild>
           <button type="button" className={CLASE_BOTON} aria-label={etiquetaFiltros}>
             <SlidersHorizontal className="size-5" aria-hidden="true" />
@@ -98,6 +98,12 @@ export function ColumnaControles({ layer, filtrosActivos, cerca, zoom, onAbrirMe
               <Link href="/donar">
                 <HeartHandshake className="size-4.5" aria-hidden="true" />
                 Donar a Reporty
+              </Link>
+            </DropdownMenuItem>
+            <DropdownMenuItem asChild className={`${CLASE_OPCION} md:hidden`}>
+              <Link href="/terminos">
+                <FileText className="size-4.5" aria-hidden="true" />
+                Términos y condiciones
               </Link>
             </DropdownMenuItem>
           </DropdownMenuContent>
