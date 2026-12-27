@@ -105,9 +105,9 @@ describe("respuesta al toque y barra de vidrio", () => {
     expect(css).toMatch(/\.mapa-vidrio \.leaflet-bottom\.leaflet-right \{[^}]*bottom: calc\(var\(--esquina-mapa\) \+ 0\.25rem\)/)
   })
 
-  it("en pantallas angostas parte la atribución en renglones para no pisar los términos", () => {
-    const angosta = css.match(/@media \(max-width: 22\.4375rem\) \{[\s\S]*?\n\}/)?.[0] ?? ""
-    expect(angosta).toMatch(/\.mapa-vidrio \.leaflet-control-attribution \{[^}]*max-width: calc\(100vw - 10\.75rem\)/)
+  it("en teléfono ubica el crédito a la izquierda y deja los términos en Más opciones", () => {
+    expect(css).toMatch(/@media \(width < 48rem\) \{\s*\.mapa-vidrio \.leaflet-bottom\.leaflet-right \{[^}]*left: 0\.75rem;/)
+    expect(leer("components/map/columna-controles.tsx")).toContain('href="/terminos"')
   })
 
   it("muestra el foco del teclado con un contorno, porque las sombras del vidrio tapan el anillo", () => {

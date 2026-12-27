@@ -894,7 +894,7 @@ body:not(:has(.admin-workspace)),
   }
 }
 
-/* La atribución de OpenStreetMap es obligatoria y va siempre visible, a la altura de los términos. */
+/* La atribución de OpenStreetMap queda visible también cuando los términos pasan al menú. */
 .mapa-vidrio .leaflet-bottom.leaflet-right {
   bottom: calc(var(--esquina-mapa) + 0.25rem);
   right: 0.75rem;
@@ -908,22 +908,27 @@ body:not(:has(.admin-workspace)),
   line-height: 1.5rem;
 }
 
-/* Con CARTO el texto es más largo: a 320 px se parte en dos renglones, sin pisar términos ni controles. */
-@media (max-width: 22.4375rem) {
+/* En teléfono quedan 4 px entre la franja y la fila de crédito y controles. */
+@media (width < 48rem) {
   .mapa-vidrio .leaflet-bottom.leaflet-right {
-    bottom: calc(var(--esquina-mapa) + 0.125rem);
+    left: 0.75rem;
+    right: auto;
+    bottom: calc(var(--esquina-mapa) + var(--fila-sobre-leyenda, 0.25rem));
   }
 
-  .mapa-vidrio .leaflet-control-attribution {
-    max-width: calc(100vw - 10.75rem);
-    padding-block: 0.0625rem;
-    border-radius: var(--radius);
-    line-height: 0.75rem;
-    text-align: right;
+  .mapa-vidrio:has(.leyenda-mapa) {
+    --fila-sobre-leyenda: 2.375rem;
   }
 }
 
-@media (min-width: 40rem) {
+@media (width < 23rem) {
+  /* «Tomado por Defensoría» ocupa un segundo renglón. */
+  .mapa-vidrio:has(.leyenda-mapa) {
+    --fila-sobre-leyenda: 3.625rem;
+  }
+}
+
+@media (min-width: 48rem) {
   .mapa-vidrio .leaflet-bottom.leaflet-right {
     right: 1.25rem;
   }

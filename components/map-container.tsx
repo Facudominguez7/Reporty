@@ -2,7 +2,7 @@
  * Contenedor del mapa con componentes adicionales
  * 
  * Este componente envuelve el mapa de Leaflet y agrega:
- * - Leyenda de colores por prioridad
+ * - Leyenda de colores por prioridad en franja sobre la barra del teléfono
  * - Instrucciones de uso del mapa
  *
  * Leaflet necesita `window`, así que este módulo solo debe cargarse con
@@ -83,10 +83,10 @@ export function MapContainer({ reports, mascotas = SIN_MASCOTAS, layer = "report
       />
 
       {showLegend && layer === "reportes" && (
-        <aside aria-label="Leyenda del mapa" className="absolute bottom-[calc(var(--esquina-mapa)+1.75rem)] left-3 z-10 rounded-[1.125rem] border border-border bg-[color-mix(in_oklab,var(--card)_94%,transparent)] px-3 py-2 text-xs font-medium leading-4 shadow-[var(--elevation-soft)] sm:left-5">
+        <aside aria-label="Leyenda del mapa" className="leyenda-mapa absolute bottom-[calc(var(--esquina-mapa)+1.75rem)] left-3 z-10 rounded-[1.125rem] border border-border bg-[color-mix(in_oklab,var(--card)_94%,transparent)] px-3 py-2 text-xs font-medium leading-4 shadow-[var(--elevation-soft)] md:left-5 max-md:right-3 max-md:bottom-[calc(var(--esquina-mapa)+0.25rem)] max-md:flex max-md:items-center max-md:justify-evenly max-md:gap-2 max-md:rounded-full max-md:py-1.5 max-[23rem]:flex-col max-[23rem]:gap-1">
           <div className="flex items-center gap-1.5">
-            <p className="font-bold">Prioridad</p>
-            <ul className="flex gap-1.5">
+            <p className="font-bold max-md:sr-only">Prioridad</p>
+            <ul className="flex gap-1.5 max-md:grow max-md:justify-evenly max-[23rem]:w-full">
               {(["Alta", "Media", "Baja"] as const).map((prioridad) => (
                 <li key={prioridad} className="flex items-center gap-1">
                   <span aria-hidden="true" className="size-2.5 shrink-0 rounded-full" style={{ backgroundColor: getPriorityColor(prioridad) }} />
@@ -95,7 +95,7 @@ export function MapContainer({ reports, mascotas = SIN_MASCOTAS, layer = "report
               ))}
             </ul>
           </div>
-          <p className="mt-1.5 flex items-center gap-2 font-semibold text-[color:color-mix(in_oklab,var(--semantic-admin)_50%,var(--foreground))]">
+          <p className="mt-1.5 flex items-center gap-2 font-semibold max-md:mt-0 max-md:shrink-0 text-[color:color-mix(in_oklab,var(--semantic-admin)_50%,var(--foreground))]">
             <span aria-hidden="true" className="relative size-3.5 shrink-0 rounded-full border-2 border-[var(--semantic-admin)] bg-card">
               <span className="absolute -right-1.5 -bottom-1 flex size-2.5 items-center justify-center rounded-full bg-[var(--semantic-admin)] text-card">
                 <Shield className="size-1.75" strokeWidth={3} />

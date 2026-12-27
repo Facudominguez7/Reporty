@@ -79,13 +79,41 @@ test.describe("public browsing, without an account", () => {
       expect(Math.min(creditos.x, controles.x)).toBeGreaterThan(barra.x + barra.width)
     }
 
-    for (const width of [390, 1023]) {
+    for (const width of [768, 1023]) {
       await page.setViewportSize({ width, height: 844 })
       await page.goto("/mapa")
       const { barra, terminos, creditos } = await medir()
       expect(terminos.y + terminos.height).toBeLessThanOrEqual(barra.y)
       expect(creditos.y + creditos.height).toBeLessThanOrEqual(barra.y)
     }
+  })
+
+  test("en celular el crédito queda a la izquierda sobre la franja y los términos en Más opciones", async ({ page }) => {
+    await page.addInitScript(() => localStorage.setItem("reporty_onboarding_completed", "true"))
+    await page.goto("/mapa")
+    const leyenda = page.getByRole("complementary", { name: "Leyenda del mapa" })
+    const credito = page.locator(".leaflet-control-attribution")
+    await expect(credito).toContainText("OpenStreetMap")
+    await expect(leyenda.getByRole("listitem")).toHaveText(["Alta", "Media", "Baja"])
+    await expect(leyenda.getByText("Tomado por Defensoría")).toBeVisible()
+    for (const width of [320, 390]) {
+      await page.setViewportSize({ width, height: 844 })
+      const franja = (await leyenda.boundingBox())!
+      const atribucion = (await credito.boundingBox())!
+      const barra = (await page.locator('nav[aria-label="Navegación principal"] > div').boundingBox())!
+      const controles = (await page.getByRole("group", { name: "Controles del mapa" }).boundingBox())!
+      expect(franja.width).toBe(width - 24)
+      expect(atribucion.x).toBe(franja.x)
+      expect(atribucion.y + atribucion.height).toBeLessThan(franja.y)
+      expect(controles.y + controles.height).toBeLessThan(franja.y)
+      expect(franja.y + franja.height).toBeLessThan(barra.y)
+      if (width === 390) expect(franja.height).toBeLessThan(36)
+    }
+    await expect(page.locator('p > a[href="/terminos"]')).toBeHidden()
+    await page.getByRole("button", { name: "Más opciones" }).click()
+    const enlace = page.getByRole("menuitem", { name: "Términos y condiciones" })
+    await expect(enlace).toBeVisible()
+    await expect(enlace).toHaveAttribute("href", "/terminos")
   })
 
   test("a report can be found in the list and opened", async ({ page, testData }) => {
