@@ -55,6 +55,14 @@ describe("botón flotante cerrado", () => {
     expect(html).toContain("data-acciones-flotantes")
   })
 
+  it("es de vidrio neutro, para que Crear sea el único botón verde de la esquina", () => {
+    const html = renderToStaticMarkup(createElement(AccionesFlotantes, { acciones, abierta: false, onCambiarAbierta: () => {} }))
+    const boton = html.match(/<button[^>]*aria-expanded="false"[^>]*>/)?.[0] ?? ""
+    expect(boton).toContain("vidrio-liquido")
+    expect(boton).toContain("text-foreground")
+    expect(boton).not.toContain("bg-primary")
+  })
+
   it("no muestra las acciones hasta abrirlo", () => {
     const html = renderToStaticMarkup(createElement(AccionesFlotantes, { acciones, abierta: false, onCambiarAbierta: () => {} }))
 

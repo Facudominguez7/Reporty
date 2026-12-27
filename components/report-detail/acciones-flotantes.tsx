@@ -248,8 +248,8 @@ export function AccionesFlotantes({
         onClick={() => onCambiarAbierta(!abierta)}
         className={cn(
           "pointer-events-auto inline-flex size-[3.25rem] shrink-0 items-center justify-center rounded-[var(--radius-pill)]",
-          "border border-primary/25 bg-primary text-primary-foreground shadow-[var(--elevation-soft)]",
-          "motion-safe:transition-colors hover:bg-primary/90",
+          // Neutro a propósito: queda justo encima de Crear, que es la única acción en verde.
+          "vidrio-liquido border text-foreground motion-safe:transition-transform",
           "focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring focus-visible:ring-offset-2 focus-visible:ring-offset-background",
         )}
       >

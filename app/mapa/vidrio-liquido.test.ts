@@ -109,4 +109,8 @@ describe("respuesta al toque y barra de vidrio", () => {
     const angosta = css.match(/@media \(max-width: 22\.4375rem\) \{[\s\S]*?\n\}/)?.[0] ?? ""
     expect(angosta).toMatch(/\.mapa-vidrio \.leaflet-control-attribution \{[^}]*max-width: calc\(100vw - 10\.75rem\)/)
   })
+
+  it("muestra el foco del teclado con un contorno, porque las sombras del vidrio tapan el anillo", () => {
+    expect(css).toMatch(/:is\(a, button\)\.vidrio-liquido:focus-visible,\s*\.boton-crear-nav:focus-visible \{[^}]*outline: 2px solid var\(--ring\) !important;/)
+  })
 })
